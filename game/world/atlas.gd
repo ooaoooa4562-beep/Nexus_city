@@ -1,0 +1,61 @@
+extends RefCounted
+
+const BLOCK := 72.0
+const EDGE := 8
+const SPAWN := Vector3(22, 0.25, 8)
+const PLACES := {
+	"radio": [Vector2i(0, 0), "Радио «Волна»", "ВОЛНА  /  91.6"],
+	"shop": [Vector2i(-1, 0), "Кооператив «Маяк»", "МАЯК  /  МАРКЕТ"],
+	"depot": [Vector2i(2, 1), "Депо прилива", "ДЕПО  /  04"],
+	"archive": [Vector2i(-2, -2), "Архив порта", "ПОРТОВЫЙ АРХИВ"],
+	"mast": [Vector2i(1, -4), "Северная вышка", "РЕЛЕ  /  СЕВЕР"],
+	"ferry": [Vector2i(-4, 2), "Паромная контора", "ПАРОМ  /  07"],
+	"clinic": [Vector2i(3, -1), "Клиника «Линия»", "ЛИНИЯ  /  КЛИНИКА"],
+	"garage": [Vector2i(0, 2), "Мастерская Ины", "ИНА  /  СЕРВИС"],
+	"press": [Vector2i(-3, -4), "Редакция «Утро»", "УТРО  /  ПЕЧАТЬ"],
+}
+const POINT := Vector2(30, 12)
+const DISTRICTS := ["Старый порт", "Медный квартал", "Северный эфир", "Соляные сады"]
+
+static func door(id: String) -> Vector3:
+	var a: Vector2i = PLACES[id][0]
+	return Vector3(a.x * BLOCK + POINT.x, 0.12, a.y * BLOCK + POINT.y)
+
+static func district(p: Vector3) -> String:
+	return DISTRICTS[int(p.x >= 0.0) + 2 * int(p.z < 0.0)]
+
+static func cell(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x / BLOCK), floori(p.z / BLOCK))
+
+static func clamp_world(p: Vector3) -> Vector3:
+	return Vector3(clampf(p.x, -EDGE*BLOCK+1, EDGE*BLOCK-1), p.y, clampf(p.z, -EDGE*BLOCK+1, EDGE*BLOCK-1))
+
+# The blocks are closed to traffic. Project both ends to their closest street,
+# then select the shorter pair of connecting intersections.
+static func street(p: Vector2) -> Array[Vector2]:
+	var nearest := (p / BLOCK).round() * BLOCK
+	if absf(nearest.x-p.x) < absf(nearest.y-p.y):
+		var base := Vector2(nearest.x, floorf(p.y/BLOCK)*BLOCK)
+		return [Vector2(nearest.x,p.y), base, base+Vector2.DOWN*BLOCK]
+	var base := Vector2(floorf(p.x/BLOCK)*BLOCK,nearest.y)
+	return [Vector2(p.x, nearest.y),base,base+Vector2.RIGHT*BLOCK]
+
+static func route(start: Vector2, end: Vector2) -> PackedVector2Array:
+	var a := street(start)
+	var b := street(end)
+	var points := PackedVector2Array([start, a[0]])
+	if not (is_equal_approx(a[0].x,b[0].x) and is_equal_approx(fmod(a[0].x,BLOCK),0)) and not (is_equal_approx(a[0].y,b[0].y) and is_equal_approx(fmod(a[0].y,BLOCK),0)):
+		var best := INF
+		var pair := Vector2i(1,1)
+		for i in [1,2]:
+			for j in [1,2]:
+				var cost := a[0].distance_to(a[i]) + absf(a[i].x-b[j].x) + absf(a[i].y-b[j].y) + b[0].distance_to(b[j])
+				if cost < best:
+					best = cost
+					pair = Vector2i(i,j)
+		points.append(a[pair.x])
+		points.append(Vector2(b[pair.y].x,a[pair.x].y))
+		points.append(b[pair.y])
+	points.append(b[0])
+	points.append(end)
+	return points
