@@ -1,0 +1,299 @@
+extends Control
+const Atlas = preload("res://world/atlas.gd")
+const DARK := Color("102a32")
+const INK := Color("e3eee6")
+const MINT := Color("70e5cb")
+const ORANGE := Color("ffb478")
+var game
+var page := "boot"
+var panel: PanelContainer
+var rows: VBoxContainer
+var marker := ""
+var note := ""
+var note_time := 0.0
+var stick := Vector2.ZERO
+var stick_id := -1
+var look_id := -1
+var run_touch := false
+var touch := false
+var face: Font
+var redraw_clock := 0.0
+var pad_center := Vector2.ZERO
+var scale_ui := 1.0
+var map_box := Rect2()
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	face=ThemeDB.fallback_font
+	touch=DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")
+	resized.connect(_layout)
+	panel=PanelContainer.new()
+	add_child(panel)
+	var theme_box:=StyleBoxFlat.new()
+	theme_box.bg_color=Color(.034,.095,.115,.96)
+	theme_box.border_color=MINT
+	theme_box.border_width_left=4
+	theme_box.content_margin_left=24
+	theme_box.content_margin_right=24
+	theme_box.content_margin_top=18
+	theme_box.content_margin_bottom=18
+	panel.add_theme_stylebox_override("panel",theme_box)
+	var scroller:=ScrollContainer.new()
+	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroller)
+	rows=VBoxContainer.new()
+	rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation",7)
+	scroller.add_child(rows)
+	_layout()
+
+func _layout() -> void:
+	if not panel: return
+	var width:=minf(425,size.x*.49)
+	panel.position=Vector2(maxf(20,size.x*.055),maxf(14,size.y*.085))
+	panel.size=Vector2(width,size.y-panel.position.y*2)
+	pad_center=Vector2(112,size.y-108)
+	queue_redraw()
+
+func caption(s: String, px:=18, col:=INK) -> void:
+	var label:=Label.new()
+	label.text=s
+	label.add_theme_color_override("font_color",col)
+	label.add_theme_font_size_override("font_size",px)
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	rows.add_child(label)
+
+func button(s: String, cb: Callable) -> Button:
+	var b:=Button.new()
+	b.text=s
+	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size.y=40
+	b.add_theme_font_size_override("font_size",18)
+	for mode in ["normal","hover","pressed","focus"]:
+		var style:=StyleBoxFlat.new()
+		style.bg_color=Color("23444a") if mode=="normal" else Color("3a6668")
+		style.content_margin_left=12
+		b.add_theme_stylebox_override(mode,style)
+	b.pressed.connect(cb)
+	rows.add_child(b)
+	return b
+
+func show_page(id: String) -> void:
+	page=id
+	for c in rows.get_children():
+		rows.remove_child(c)
+		c.queue_free()
+	panel.visible=not id.is_empty()
+	stick_id=-1
+	look_id=-1
+	stick=Vector2.ZERO
+	run_touch=false
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if id.is_empty() and not touch else Input.MOUSE_MODE_VISIBLE
+	game.sounds.loops(false,0,false)
+	if id=="": return
+	caption("N X   /   PORT RADIO   •   91.6 FM",15,MINT)
+	match id:
+		"main":
+			caption("NEXUS CITY",47)
+			caption("ЧАСТОТА ПРИЛИВА",20,ORANGE)
+			caption("В старом порту замолкают передатчики. У курьера «Волны» остался один рейс до выхода в эфир.",18)
+			if game.has_save(): button("Продолжить смену",func(): game.start_game(true))
+			button("Начать новую смену",func(): show_page("confirm") if game.has_save() else game.start_game(false))
+			button("Настройки",func(): show_page("settings"))
+			button("Управление",func(): show_page("help"))
+			if not OS.has_feature("mobile"): button("Выйти",func(): get_tree().quit())
+		"confirm":
+			caption("Новая смена",32)
+			caption("Начало новой истории заменит текущее сохранение.")
+			button("Начать сначала",func(): game.start_game(false))
+			button("Назад",func(): show_page("main"))
+		"pause":
+			caption("Пауза",36)
+			button("В город",func(): show_page(""))
+			button("Карта и GPS",func(): show_page("map"))
+			button("Сумка курьера",func(): show_page("bag"))
+			button("Настройки",func(): show_page("settings"))
+			button("Управление",func(): show_page("help"))
+			button("Сохранить и выйти в меню",func(): game.leave_to_menu())
+		"help":
+			caption("Управление",32)
+			caption("WASD / стрелки — ходьба и вождение\nМышь — обзор  •  Shift — бег\nE — двери, стойки и поручения\nF — сесть в машину или выйти\nV — вид  •  ЛКМ — импульс\nПробел — ручной тормоз / прыжок\nM — карта  •  I — сумка  •  Esc — пауза")
+			caption("На сенсорном экране тяните левый круг для движения и правую половину экрана для обзора. Дальнее отклонение джойстика включает бег.",16,MINT)
+			button("Назад",func(): show_page("pause" if game.playing else "main"))
+		"settings":
+			caption("Настройки",32)
+			for opt in [["quality","Дальность",["Близко","Средне","Далеко"]],["resolution","Масштаб 3D",["65 %","80 %","100 %"]],["shadows","Тени",["Выкл","Вкл"]],["effects","Осадки",["Выкл","Вкл"]],["sound","Звук",["Выкл","Вкл"]]]:
+				button("%s   ‹  %s  ›"%[opt[1],opt[2][int(game.options[opt[0]])]],func(): game.cycle_option(opt[0],opt[2].size()); show_page("settings"))
+			button("Назад",func(): show_page("pause" if game.playing else "main"))
+		"map":
+			caption("Атлас порта",32)
+			caption("Выберите адрес. Бирюзовая линия ведёт по уличной сети.",16,MINT)
+			button("К текущей задаче",func(): game.gps=""; show_page(""))
+			for place in Atlas.PLACES:
+				button(Atlas.PLACES[place][1],func(): game.gps=place; show_page(""))
+			button("Закрыть карту",func(): show_page(""))
+		"bag":
+			caption("Сумка курьера",32)
+			caption("Баланс   %d ₦"%game.money,22,ORANGE)
+			caption("Аптечки × %d   •   Вставки × %d"%[game.kits,game.fuses])
+			caption(game.cargo_text())
+			button("Использовать аптечку",func(): game.heal(); show_page("bag"))
+			if game.story.side>=0: caption("Заказ: "+str(game.story.CONTRACTS[game.story.side][0]))
+			button("В город",func(): show_page(""))
+		"counter":
+			caption(Atlas.PLACES[game.world.interior][1],26)
+			if game.world.interior=="shop":
+				button("Плавкая вставка   35 ₦",func(): game.buy("fuse"); show_page("counter"))
+				button("Аптечка   40 ₦",func(): game.buy("kit"); show_page("counter"))
+			if game.world.interior=="garage":
+				button("Ремонт последней машины   65 ₦",func(): game.repair(); show_page("counter"))
+			for i in game.story.CONTRACTS.size():
+				var job: Array=game.story.CONTRACTS[i]
+				if job[1]==game.world.interior and game.story.side<0:
+					button("%s   +%d ₦"%[job[0],job[3]],func(): game.accept_job(i); show_page(""))
+			if game.story.side>=0 and game.story.CONTRACTS[game.story.side][2]==game.world.interior:
+				button("Передать посылку",func(): game.finish_job(); show_page(""))
+			caption("Баланс   %d ₦"%game.money,16,MINT)
+			button("Отойти",func(): show_page(""))
+		"ending":
+			caption("ГОРОД НА СВЯЗИ",34,ORANGE)
+			caption("В приёмниках снова слышны живые голоса. Утренний паром ответил первым. Мара молча пододвинула тебе второй микрофон.")
+			caption("История «Частота прилива» завершена. Курьерские заказы доступны в депо, на пароме и в «Маяке».",18,MINT)
+			button("Вернуться в город",func(): show_page(""))
+	if rows.get_child_count()>0 and not touch:
+		for c in rows.get_children():
+			if c is Button:
+				c.grab_focus()
+				break
+	queue_redraw()
+
+func toast(s: String,seconds:=5.5) -> void:
+	note=s
+	note_time=seconds
+	queue_redraw()
+
+func _process(delta: float) -> void:
+	if page.is_empty(): note_time=maxf(0,note_time-delta)
+	redraw_clock-=delta
+	if redraw_clock<=0:
+		redraw_clock=.08
+		queue_redraw()
+
+func lettering(p: Vector2,s: String,px:=16,col:=INK,w:=-1.0) -> void:
+	draw_string(face,p,s,HORIZONTAL_ALIGNMENT_LEFT,w,px,col)
+
+func plate(rect: Rect2) -> void:
+	draw_rect(rect,Color(.036,.095,.115,.89))
+	draw_line(rect.position,rect.position+Vector2(0,rect.size.y),MINT,3)
+
+func map_draw(rect: Rect2, large: bool) -> void:
+	draw_rect(rect,Color("17353c"))
+	var p: Vector3=game.outdoor_position()
+	var at:=Vector2(p.x,p.z)
+	var span:=Atlas.BLOCK*Atlas.EDGE*2.2 if large else 185.0
+	var center:=Vector2.ZERO if large else at
+	var scale_map:=rect.size.x/span
+	var origin:=rect.get_center()-center*scale_map
+	for i in range(-Atlas.EDGE,Atlas.EDGE+1):
+		var sx:=origin.x+i*Atlas.BLOCK*scale_map
+		var sy:=origin.y+i*Atlas.BLOCK*scale_map
+		if sx>=rect.position.x and sx<=rect.end.x: draw_line(Vector2(sx,rect.position.y),Vector2(sx,rect.end.y),Color("456168"),3)
+		if sy>=rect.position.y and sy<=rect.end.y: draw_line(Vector2(rect.position.x,sy),Vector2(rect.end.x,sy),Color("456168"),3)
+	var target: String=game.target_id()
+	if target!="":
+		var door:=Atlas.door(target)
+		var path:=Atlas.route(at,Vector2(door.x,door.z))
+		for i in range(1,path.size()):
+			var a: Vector2=origin+path[i-1]*scale_map
+			var b: Vector2=origin+path[i]*scale_map
+			# All intermediate road segments are axis aligned. Clip to the viewport.
+			if rect.intersects(Rect2(a,Vector2(.1,.1)).expand(b).grow(.1)):
+				draw_line(a.clamp(rect.position,rect.end),b.clamp(rect.position,rect.end),MINT,3)
+	for id in Atlas.PLACES:
+		var q:=Atlas.door(id)
+		var point:=origin+Vector2(q.x,q.z)*scale_map
+		if rect.grow(-4).has_point(point):
+			draw_circle(point,5 if id==target else 3,ORANGE if id==target else INK)
+			if large: lettering(point+Vector2(5,-5),Atlas.PLACES[id][1],12)
+	var pos:=origin+at*scale_map
+	draw_circle(pos,5,Color.WHITE)
+	var yaw: float=game.view_yaw
+	draw_line(pos,pos+Vector2(-sin(yaw),-cos(yaw))*12,ORANGE,3)
+	lettering(rect.position+Vector2(7,17),"N ↑",13,MINT)
+
+func _draw() -> void:
+	if not game or not face: return
+	if not page.is_empty():
+		draw_rect(Rect2(Vector2.ZERO,size),Color(.025,.076,.086,.30))
+		if page=="map":
+			var side:=minf(size.x*.44,size.y*.78)
+			map_box=Rect2(size.x*.53,(size.y-side)*.5,side,side)
+			map_draw(map_box,true)
+		elif page=="main":
+			lettering(Vector2(size.x*.57,size.y*.82),"N E X U S   /   П О Р Т",18,INK)
+		if page=="counter" and note_time>0:
+			plate(Rect2(Vector2(size.x*.53,size.y*.70),Vector2(size.x*.41,72)))
+			draw_multiline_string(face,Vector2(size.x*.55,size.y*.70+24),note,HORIZONTAL_ALIGNMENT_LEFT,size.x*.37,17)
+		return
+	var p: Vector3=game.outdoor_position()
+	plate(Rect2(20,18,385,88))
+	lettering(Vector2(33,43),game.story.title().to_upper(),18,ORANGE)
+	draw_multiline_string(face,Vector2(33,65),game.task_text(),HORIZONTAL_ALIGNMENT_LEFT,357,16,3,INK)
+	var right:=size.x-235
+	plate(Rect2(right,18,215,72))
+	lettering(Vector2(right+12,43),"%02d:%02d   •   %d ₦"%[int(game.world.hour),int(fmod(game.world.hour,1)*60),game.money],20)
+	lettering(Vector2(right+12,68),"HP %d   %s"%[ceili(game.health),"★".repeat(game.stars())+"☆".repeat(5-game.stars())],17,ORANGE)
+	var map_size:=128.0 if touch else 155.0
+	var map_pos:=Vector2(21,115) if touch else Vector2(21,size.y-map_size-36)
+	map_draw(Rect2(map_pos,Vector2.ONE*map_size),false)
+	lettering(map_pos+Vector2(0,map_size+19),Atlas.district(p),15)
+	if note_time>0:
+		var w:=minf(size.x*.51,610)
+		plate(Rect2((size.x-w)/2,size.y-90,w,65))
+		draw_multiline_string(face,Vector2((size.x-w)/2+14,size.y-66),note,HORIZONTAL_ALIGNMENT_LEFT,w-28,16,3,INK)
+	var hint: String=game.prompt()
+	if hint!="":
+		var ww:=minf(500,face.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+36)
+		plate(Rect2((size.x-ww)/2,size.y*.715,ww,36))
+		lettering(Vector2((size.x-ww)/2+14,size.y*.715+24),hint,17)
+	if game.vehicle:
+		lettering(Vector2(size.x-250,118),"%d км/ч   •   кузов %d%%"%[roundi(absf(game.vehicle.speed)*3.6),roundi(game.vehicle.hp)],18)
+	draw_circle(size*.5,2,Color(.85,1,.9,.8))
+	if touch:
+		draw_circle(pad_center,70,Color(.06,.16,.18,.62))
+		draw_arc(pad_center,69,0,TAU,40,MINT,2)
+		draw_circle(pad_center+stick*48,23,Color(.65,.92,.86,.78))
+		for control in touch_actions():
+			var pt: Vector2=control[0]
+			draw_circle(pt,29,Color(.04,.13,.15,.83))
+			draw_arc(pt,29,0,TAU,32,MINT,1)
+			draw_string(face,pt+Vector2(-27,5),control[1],HORIZONTAL_ALIGNMENT_CENTER,54,14)
+
+func touch_actions() -> Array:
+	return [[size-Vector2(68,73),"E","use"],[size-Vector2(142,76),"F","car"],[size-Vector2(60,147),"◎","pulse"],[size-Vector2(135,147),"V","view"],[Vector2(size.x-52,184),"☰","pause"],[Vector2(size.x-120,184),"GPS","map"],[size-Vector2(220,74),"⎵","brake"]]
+
+func handle_touch(event: InputEvent) -> bool:
+	if not page.is_empty() or not touch: return false
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if event.position.distance_to(pad_center)<100:
+				stick_id=event.index
+				stick=((event.position-pad_center)/54).limit_length(1)
+			else:
+				for c in touch_actions():
+					if event.position.distance_to(c[0])<34:
+						game.command(c[2])
+						return true
+				look_id=event.index
+		else:
+			if event.index==stick_id:
+				stick_id=-1
+				stick=Vector2.ZERO
+			if event.index==look_id: look_id=-1
+		return true
+	if event is InputEventScreenDrag:
+		if event.index==stick_id: stick=((event.position-pad_center)/54).limit_length(1)
+		elif event.index==look_id: game.look(event.relative*.78)
+		return true
+	return false
