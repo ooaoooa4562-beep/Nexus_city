@@ -1,4 +1,5 @@
 extends CharacterBody3D
+const Finish = preload("res://actors/finish.gd")
 const Atlas = preload("res://world/atlas.gd")
 const SKINS = [preload("res://assets/courier.glb"),preload("res://assets/resident.glb"),preload("res://assets/worker.glb"),preload("res://assets/officer.glb")]
 var rig: Node3D
@@ -17,6 +18,8 @@ func setup(kind: int, p: Vector3) -> void:
 	position = p
 	rig = SKINS[kind].instantiate()
 	add_child(rig)
+	Finish.dress(rig)
+	Finish.contact(self,.42,.34)
 	for key in ["ArmL","ArmR","LegL","LegR"]:
 		limbs.append(rig.find_child(key,true,false))
 	var shape := CapsuleShape3D.new()

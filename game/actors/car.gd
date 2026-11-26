@@ -1,4 +1,5 @@
 extends CharacterBody3D
+const Finish = preload("res://actors/finish.gd")
 const Atlas = preload("res://world/atlas.gd")
 const MODELS = [preload("res://assets/caldera.glb"),preload("res://assets/taxi.glb"),preload("res://assets/estate.glb"),preload("res://assets/patrol.glb")]
 const NAMES := ["Caldera S","Lumen Taxi","Marée GT","Патруль 09"]
@@ -14,6 +15,10 @@ var wheel_turn := 0.0
 var drive_line := PackedVector3Array()
 var next := 0
 var claimed := false
+var chase_node := Vector3.ZERO
+var route_time := 0.0
+var body_skin: Node3D
+var dashboard := MeshInstance3D.new()
 
 func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 	position = p
@@ -22,6 +27,18 @@ func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 	autonomous = ai_driver
 	rig = MODELS[kind].instantiate()
 	add_child(rig)
+	Finish.dress(rig)
+	Finish.contact(self,1.04,2.19)
+	body_skin=rig.find_child("Coachwork",true,false)
+	var panel:=BoxMesh.new()
+	panel.size=Vector3(1.56,.18,.58)
+	var trim:=StandardMaterial3D.new()
+	trim.albedo_color=Color("293f47")
+	panel.material=trim
+	dashboard.mesh=panel
+	dashboard.position=Vector3(0,.97,-1.01)
+	add_child(dashboard)
+	dashboard.hide()
 	for key in ["FrontL","FrontR","RearL","RearR"]:
 		wheels.append(rig.find_child(key,true,false))
 	var col := CollisionShape3D.new()
@@ -68,6 +85,8 @@ func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) ->
 	for i in wheels.size():
 		wheels[i].rotate_x(-speed*dt/.38)
 	rig.rotation.z = lerpf(rig.rotation.z,-steer*clampf(speed/160,-.07,.07),minf(1,dt*6))
+	body_skin.scale.z=1-.094*(1-hp/100.0)
+	body_skin.position.y=-.052*(1-hp/100.0)
 	rig.rotation.x = lerpf(rig.rotation.x,.06 if hp<28 else 0.0,minf(1,dt*3))
 	return hit
 
@@ -88,3 +107,20 @@ func traffic(dt: float, obstacles: Array, slick: bool) -> void:
 			break
 	if absf(turn)>.67 and absf(speed)<4 and not blocked: rotation.y=rotate_toward(rotation.y,yaw,dt*1.3)
 	tick(0 if blocked else (.12 if absf(turn)>.60 else .32),clampf(-turn*1.8,-1,1),blocked,dt,slick)
+
+func pursue(target: Vector3,dt: float,slick: bool) -> void:
+	route_time-=dt
+	if route_time<=0 or position.distance_to(chase_node)<3.6:
+		route_time=.42
+		chase_node=target
+		var route:=Atlas.route(Vector2(position.x,position.z),Vector2(target.x,target.z))
+		if position.distance_to(target)>14:
+			for i in range(1,route.size()):
+				var point:=Vector3(route[i].x,position.y,route[i].y)
+				if position.distance_to(point)>5:
+					chase_node=point
+					break
+	var heading:=chase_node-position
+	var turn:=angle_difference(rotation.y,atan2(-heading.x,-heading.z))
+	if absf(turn)>.9 and absf(speed)<3: rotation.y=rotate_toward(rotation.y,rotation.y+turn,dt*1.45)
+	tick(.15 if absf(turn)>.63 else .69,clampf(-turn*1.7,-1,1),position.distance_to(target)<4,dt,slick)

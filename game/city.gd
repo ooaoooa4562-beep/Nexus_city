@@ -124,7 +124,7 @@ func start_game(resume: bool) -> void:
 	first_person=bool(s.get("first",false))
 	gps=str(s.get("gps",""))
 	if not Atlas.PLACES.has(gps): gps=""
-	view_yaw=float(s.get("yaw",-1.85))
+	view_yaw=float(s.get("yaw",-1.52))
 	view_pitch=-.10
 	world.hour=clampf(float(s.get("hour",8.2)),0,23.999)
 	world.weather=clampi(int(s.get("weather",0)),0,2)
@@ -134,9 +134,10 @@ func start_game(resume: bool) -> void:
 	world.stream(p,true)
 	player=Person.new()
 	player.setup(0,p)
+	player.rotation.y=view_yaw
 	add_child(player)
 	var car_data: Dictionary=s.get("car",{})
-	last_car=add_car(clampi(int(car_data.get("kind",0)),0,3),read_position(car_data.get("p",[]),Vector3(21,.16,3.4)),float(car_data.get("yaw",-PI/2)))
+	last_car=add_car(clampi(int(car_data.get("kind",0)),0,3),read_position(car_data.get("p",[]),Vector3(25,.16,4.6)),float(car_data.get("yaw",-PI/2)))
 	last_car.hp=clampf(float(car_data.get("hp",100)),0,100)
 	last_car.claimed=true
 	if bool(s.get("driving",false)): board(last_car,false)
@@ -340,6 +341,8 @@ func dismount() -> void:
 		hud.toast("Оставьте место рядом с дверью.",2)
 		return
 	vehicle.occupied=false
+	vehicle.rig.show()
+	vehicle.dashboard.hide()
 	vehicle.speed=0
 	vehicle.velocity=Vector3.ZERO
 	vehicle=null
@@ -520,7 +523,9 @@ func camera_follow(dt: float) -> void:
 	var basis3:=yaw_basis*Basis(Vector3.RIGHT,view_pitch)
 	var eye:=1.56 if not vehicle else 1.19
 	player.rig.visible=not first_person
-	if vehicle: vehicle.rig.visible=not first_person
+	if vehicle:
+		vehicle.rig.visible=not first_person
+		vehicle.dashboard.visible=first_person
 	if first_person:
 		camera.position=subject+Vector3.UP*eye
 		if vehicle: camera.position+=vehicle.transform.basis*Vector3(-.38,0,-.49)
@@ -581,6 +586,7 @@ func spawn_population() -> void:
 func respawn() -> void:
 	if vehicle:
 		vehicle.rig.show()
+		vehicle.dashboard.hide()
 		vehicle.occupied=false
 		vehicle.speed=0
 		vehicle=null
@@ -641,10 +647,15 @@ func _physics_process(dt: float) -> void:
 		if spawn_time<=0:
 			spawn_time=1.1
 			spawn_population()
-		var obs: Array=vehicles.duplicate()
+		var obs: Array=[]
+		obs.append_array(vehicles)
 		if not vehicle: obs.append(player)
 		for c in vehicles:
-			if c.autonomous: c.traffic(dt,obs,world.weather==2)
+			if c.autonomous:
+				if c.kind==3 and stars()>=2:
+					c.pursue(outdoor_position(),dt,world.weather==2)
+					if c.position.distance_to(outdoor_position())<20: cops_close=true
+				else: c.traffic(dt,obs,world.weather==2)
 		for a in people:
 			var distance:=a.position.distance_to(outdoor_position())
 			if distance<100: a.ai(outdoor_position(),stars()>0,dt)

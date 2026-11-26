@@ -8,7 +8,8 @@ var queue: Array[Vector2i] = []
 var focus := Vector2i(999,999)
 var radius := 2
 var surfaces := StandardMaterial3D.new()
-var painted := StandardMaterial3D.new()
+var painted := ShaderMaterial.new()
+var water := ShaderMaterial.new()
 var environment := Environment.new()
 var sun := DirectionalLight3D.new()
 var rain := CPUParticles3D.new()
@@ -22,9 +23,9 @@ var effects := true
 
 func _ready() -> void:
 	surfaces.vertex_color_use_as_albedo = true
-	painted.vertex_color_use_as_albedo = true
-	painted.albedo_texture = preload("res://assets/facade.png")
-	painted.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	painted.shader=preload("res://world/facade.gdshader")
+	painted.set_shader_parameter("facade",preload("res://assets/facade.png"))
+	water.shader=preload("res://world/water.gdshader")
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color("57849a")
@@ -87,14 +88,18 @@ func update_climate(dt: float) -> void:
 	if climate_step > 0: return
 	climate_step = .5
 	var daylight := clampf(sin((hour-6)/24.0*TAU)*1.3,0,1)
+	painted.set_shader_parameter("night",1-daylight)
+	water.set_shader_parameter("night",1-daylight)
 	sun.rotation_degrees = Vector3(-18-daylight*42, hour*15,0)
 	sun.light_energy = lerpf(.06,1.0,daylight)*(1 if weather==0 else .66)
 	environment.ambient_light_energy = lerpf(.42,.95,daylight)
 	var sky_mat: ProceduralSkyMaterial = environment.sky.sky_material
-	sky_mat.sky_top_color = Color("17283e").lerp(Color("6197ad") if weather==0 else Color("80919b"),daylight)
-	environment.fog_light_color = Color("25344d").lerp(Color("e5c1a6") if weather==0 else Color("9caab1"),daylight)
+	sky_mat.sky_curve=.14
+	sky_mat.sky_top_color = Color("17283e").lerp(Color("519fc9") if weather==0 else Color("80919b"),daylight)
+	environment.fog_light_color = Color("25344d").lerp(Color("d3d6cd") if weather==0 else Color("9caab1"),daylight)
 	sky_mat.sky_horizon_color = environment.fog_light_color
 	sky_mat.ground_horizon_color = environment.fog_light_color
+	sky_mat.energy_multiplier=1.12
 	environment.fog_density = [.003,.010,.008][weather]
 	rain.emitting = weather==2 and interior.is_empty() and effects
 
@@ -148,6 +153,10 @@ func make_block(id: Vector2i) -> Node3D:
 	var place := ""
 	for key in Atlas.PLACES:
 		if Atlas.PLACES[key][0] == id: place = key
+	if id.x in [-5,-4] and id.y in [3,4]:
+		build_harbor(block,detail,id)
+		detail.install(block,surfaces)
+		return block
 	for lot in 4:
 		var x: float = [24,50,24,50][lot]
 		var z: float = [26,26,50,50][lot]
@@ -181,14 +190,32 @@ func make_block(id: Vector2i) -> Node3D:
 			detail.box(Vector3(30,1.25,13.93),Vector3(2.15,2.5,.18),Color("244755"))
 			sign_text(block,Atlas.PLACES[place][2],Vector3(28,4.6,13.86),.042)
 			detail.box(Vector3(28,4.6,13.97),Vector3(21,2.0,.16),Color("264750"))
+			storefront(detail,x,14.0,accent)
 			if place=="mast" or place=="radio":
-				for tier in 5:
-					detail.box(Vector3(x,h+2.0+tier*2,z),Vector3(.5,2,.5),Color("b35745") if tier%2==0 else Color("e7d6bd"))
-				detail.box(Vector3(x,h+10,z),Vector3(3,.15,.2),Color("e9c7a1"))
+				antenna(detail,Vector3(x,h+2,z),1.0 if place=="radio" else 1.6)
+		elif h>22 or (lot==2 and id==Vector2i.ZERO):
+			var peak := 7.0 + h*.16
+			var roof := Vector3(x,h+peak*.5,z)
+			walls.box(roof,Vector3(w*.62,peak,d*.7),tint,true)
+			far.box(roof,Vector3(w*.62,peak,d*.7),tint)
+			detail.box(roof+Vector3.UP*peak*.5,Vector3(w*.65,.5,d*.73),accent)
+			for rib in [-1,0,1]:
+				detail.box(Vector3(x+rib*w*.3,h*.52,z-d*.5-.10),Vector3(.46,h*1.04,.30),tint.lightened(.25))
+		elif lot%2==0:
+			storefront(detail,x,z-d*.5,accent)
+
 	for tree_pos in [Vector3(10,0,18),Vector3(62,0,52),Vector3(42,0,63)]:
 		detail.box(tree_pos+Vector3.UP*1.6,Vector3(.36,3.2,.36),Color("886f59"))
-		detail.crown(tree_pos+Vector3.UP*2.2,2.3,3.8,Color("608b77"))
-		detail.crown(tree_pos+Vector3.UP*3.6,1.75,2.9,Color("78a28b"))
+		detail.beam(tree_pos+Vector3.UP*1.6,tree_pos+Vector3(.9,3.45,.2),.22,Color("8f7358"))
+		detail.ellipsoid(tree_pos+Vector3(.75,3.55,.1),Vector3(1.65,1.65,1.5),Color("74a376"))
+		detail.ellipsoid(tree_pos+Vector3(-.65,3.75,0),Vector3(1.65,2,1.7),Color("629a7e"))
+		detail.ellipsoid(tree_pos+Vector3(.02,4.65,-.1),Vector3(1.5,1.46,1.4),Color("87ab7b"))
+	for seat in [Vector3(16,0,10.2),Vector3(57,0,61)]:
+		detail.box(seat+Vector3.UP*.52,Vector3(2.15,.16,.60),Color("ac7754"))
+		detail.box(seat+Vector3(0,.90,.22),Vector3(2.15,.29,.13),Color("c48c62"))
+		for dx in [-.78,.78]: detail.box(seat+Vector3(dx,.29,0),Vector3(.16,.56,.44),Color("546567"))
+	detail.box(Vector3(34,.5,9.2),Vector3(.65,.96,.65),Color("628c83"))
+	detail.box(Vector3(34,1.06,9.2),Vector3(.74,.15,.74),Color("324f55"))
 	detail.box(Vector3(9,2.9,9),Vector3(.17,5.8,.17),Color("576568"))
 	detail.box(Vector3(8.15,5.72,9),Vector3(1.9,.22,.42),Color("efe0b5"))
 	var near_geo := walls.install(block,painted)
@@ -223,6 +250,24 @@ func open_room(place: String) -> Vector3:
 		box_shape(room,pair[0],pair[1])
 	art.box(Vector3(0,.7,-4),Vector3(8,1.4,1.5),accent)
 	box_shape(room,Vector3(0,.7,-4),Vector3(8,1.4,1.5))
+	art.box(Vector3(0,4.30,0),Vector3(14.3,.16,16.3),Color("d1ccba"))
+	for z in [-4,0,4]:
+		art.box(Vector3(0,4.04,z),Vector3(4,.09,.27),Color("fff0c9"))
+	if place in ["radio","mast","archive","press"]:
+		for x in [-2.3,0,2.3]:
+			art.box(Vector3(x,1.49,-4.2),Vector3(1.55,.14,.75),Color("374d53"))
+			art.box(Vector3(x,1.97,-4.53),Vector3(1.15,.76,.11),Color("36535a"))
+			art.box(Vector3(x,1.97,-4.45),Vector3(.98,.55,.03),Color("82bcb7"))
+			for fader in 4:
+				art.box(Vector3(x-.4+fader*.20,1.58,-4),Vector3(.08,.05,.20),Color("e9ba7e"))
+	elif place in ["shop","clinic","garage"]:
+		for level in 3:
+			art.box(Vector3(4.8,.66+level*.76,-5.6),Vector3(3.6,.13,1),accent)
+			for item in 5:
+				art.box(Vector3(3.5+item*.58,.94+level*.76,-5.6),Vector3(.34,.49,.45),[Color("e5bf8c"),Color("aa755e"),Color("8db1aa")][(item+level)%3])
+	else:
+		for i in 4:
+			art.box(Vector3(4.7,.62+i*.44,-5.6),Vector3(2.6-i*.21,1.05,.99),Color("b28a67"))
 	art.box(Vector3(0,2.6,7.72),Vector3(9,1.35,.15),Color("294a51"))
 	sign_text(room,Atlas.PLACES[place][2],Vector3(0,2.6,7.6),.022)
 	for i in 5:
@@ -244,3 +289,54 @@ func close_room() -> Vector3:
 	room = null
 	interior = ""
 	return p
+
+func storefront(art: RefCounted, x: float, front: float, accent: Color) -> void:
+	var glass := Color("46747e")
+	for side in [-1,1]:
+		var dx: float = x+side*5.7
+		art.box(Vector3(dx,1.65,front-.13),Vector3(6.4,2.55,.22),Color("d4cbb4"))
+		art.box(Vector3(dx,1.7,front-.26),Vector3(5.94,2.13,.09),glass)
+		art.box(Vector3(dx,1.7,front-.32),Vector3(.13,2.12,.07),Color("cebda1"))
+		for stripe in 7:
+			var col := accent if stripe%2==0 else Color("e8d9b9")
+			var p := Vector3(dx-2.82+stripe*.94,2.98,front-.77)
+			art.box(p,Vector3(.94,.16,1.5),col)
+			art.box(p+Vector3(0,-.14,-.67),Vector3(.94,.22,.13),col)
+
+func antenna(art: RefCounted,p: Vector3,factor: float) -> void:
+	for level in 5:
+		var a:=1.65-level*.28
+		var b:=a-.28
+		var low:=level*2.6
+		var high:=low+2.6
+		var col:=Color("d97655") if level%2==0 else Color("e6d6b4")
+		for s in [[-1,-1],[1,-1],[1,1],[-1,1]]:
+			var start:=Vector3(s[0]*a,low,s[1]*a)
+			art.beam(p+start*factor,p+Vector3(s[0]*b,high,s[1]*b)*factor,.16*factor,col)
+			art.beam(p+start*factor,p+Vector3(-s[0]*b,high,s[1]*b)*factor,.07*factor,col)
+	art.box(p+Vector3.UP*14.5*factor,Vector3(.11,3.4*factor,.11),Color("f6c688"))
+
+func build_harbor(block: StaticBody3D, art: RefCounted, id: Vector2i) -> void:
+	var basin:=Batch.new()
+	basin.box(Vector3(36,.14,36),Vector3(47,.09,47),Color.WHITE)
+	basin.install(block,water)
+	# A continuous quay lip separates the pedestrian promenade from the basin.
+	for rail in [[Vector3(36,.36,12),Vector3(48,.72,.42)],[Vector3(36,.36,60),Vector3(48,.72,.42)],[Vector3(12,.36,36),Vector3(.42,.72,48)],[Vector3(60,.36,36),Vector3(.42,.72,48)]]:
+		art.box(rail[0],rail[1],Color("a5aaa1"))
+		box_shape(block,rail[0],rail[1])
+	for i in 3:
+		var x:=22+i*9.0
+		art.box(Vector3(x,.43,34),Vector3(1.5,.48,28),Color("9b7963"))
+		var p:=Vector3(x+2.9,.37,32+i*4)
+		art.ellipsoid(p,Vector3(1.42,.69,4.6),Color("375b6b"))
+		art.ellipsoid(p+Vector3.UP*.42,Vector3(1.32,.38,4.12),Color("c9986f"))
+		art.box(p+Vector3(0,.93,.4),Vector3(1.87,1.18,2.1),Color("dfd4b8"))
+		art.box(p+Vector3(0,1.12,-.69),Vector3(1.42,.47,.09),Color("588695"))
+	var p:=Vector3(54,0,13)
+	for dx in [-1.9,1.9]:
+		art.beam(p+Vector3(dx,0,0),p+Vector3(dx*.35,15,0),.48,Color("c78251"))
+	art.beam(p+Vector3(0,15,0),p+Vector3(-14,14,0),.55,Color("d39559"))
+	art.beam(p+Vector3(0,18,0),p+Vector3(-14,14,0),.16,Color("8b7761"))
+	art.beam(p+Vector3(0,14,0),p+Vector3(0,18,0),.30,Color("cc8a57"))
+	art.box(p+Vector3(-13.7,11.8,0),Vector3(.07,4.2,.07),Color("405b65"))
+	if id==Vector2i(-4,3): sign_text(block,"ПРИЛИВ   /   БАССЕЙН  7",Vector3(36,3.2,10),.024)

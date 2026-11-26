@@ -260,6 +260,10 @@ func _draw() -> void:
 	if game.vehicle:
 		lettering(Vector2(size.x-250,118),"%d км/ч   •   кузов %d%%"%[roundi(absf(game.vehicle.speed)*3.6),roundi(game.vehicle.hp)],18)
 	draw_circle(size*.5,2,Color(.85,1,.9,.8))
+	if game.flash_left>0:
+		var strength: float=game.flash_left/.16
+		draw_arc(size*.5,10+(1-strength)*86,0,TAU,48,Color(.45,1,.90,strength),3)
+		draw_arc(size*.5,7+(1-strength)*55,0,TAU,48,Color(1,.77,.46,strength),2)
 	if touch:
 		draw_circle(pad_center,70,Color(.06,.16,.18,.62))
 		draw_arc(pad_center,69,0,TAU,40,MINT,2)

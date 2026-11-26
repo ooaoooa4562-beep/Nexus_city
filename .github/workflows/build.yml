@@ -1,0 +1,114 @@
+name: Build NEXUS CITY
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GODOT_VERSION: 4.7.2
+      BUILD_TOOLS: 35.0.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache official Godot toolchain
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/bin/godot
+            ~/.local/share/godot/export_templates
+          key: nexus-linux-${{ env.GODOT_VERSION }}-templates-1
+      - name: Install Godot and export templates
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          prefix="Godot_v${GODOT_VERSION}-stable"
+          mkdir -p ~/bin ~/.local/share/godot/export_templates/"${GODOT_VERSION}.stable"
+          curl -fsSL --retry 3 "$base/${prefix}_linux.x86_64.zip" -o editor.zip
+          curl -fsSL --retry 3 "$base/${prefix}_export_templates.tpz" -o templates.tpz
+          unzip -p editor.zip "${prefix}_linux.x86_64" > ~/bin/godot
+          chmod +x ~/bin/godot
+          unzip -jo templates.tpz templates/windows_release_x86_64.exe templates/android_release.apk templates/android_debug.apk templates/version.txt -d ~/.local/share/godot/export_templates/"${GODOT_VERSION}.stable"
+      - name: Configure tools
+        run: |
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$BUILD_TOOLS" "platform-tools"
+      - name: Import and play through the campaign
+        run: |
+          godot --headless --editor --path game --import
+          tools/test.sh
+      - name: Sign and validate native builds
+        env:
+          RELEASE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          RELEASE_PASS: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEY_PASSWORD || '' }}
+          RELEASE_ALIAS: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEY_ALIAS || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export NEXUS_KEYSTORE="$RUNNER_TEMP/nexus.p12"
+          trap 'rm -f "$NEXUS_KEYSTORE"' EXIT
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            : "${RELEASE_KEY:?Release signing key is required}" "${RELEASE_PASS:?Release password is required}"
+            printf '%s' "$RELEASE_KEY" | base64 --decode > "$NEXUS_KEYSTORE"
+            export NEXUS_KEY_PASSWORD="$RELEASE_PASS" NEXUS_KEY_ALIAS="${RELEASE_ALIAS:-nexus}"
+          else
+            export NEXUS_KEY_PASSWORD="$(openssl rand -hex 24)" NEXUS_KEY_ALIAS=nexus
+            keytool -genkeypair -keystore "$NEXUS_KEYSTORE" -storetype PKCS12 -storepass:env NEXUS_KEY_PASSWORD -keypass:env NEXUS_KEY_PASSWORD -alias nexus -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=NEXUS CITY CI'
+          fi
+          tools/export.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-city
+          path: |
+            build/NEXUS-CITY.exe
+            build/NEXUS-CITY.apk
+            build/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+  windows:
+    needs: export
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexus-city
+      - name: Launch packaged Windows executable
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath .\NEXUS-CITY.exe -ArgumentList '--headless','--quit-after','45','--log-file','windows-smoke.log' -PassThru
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw 'Startup timeout' }
+          if ($process.ExitCode -ne 0) { throw "Exit code $($process.ExitCode)" }
+          $log = Get-Content -Raw windows-smoke.log
+          if ($log -notmatch 'Godot Engine' -or $log -match 'SCRIPT ERROR|ERROR:') { throw "Invalid startup log: $log" }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [export, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexus-city
+          path: dist
+      - name: Publish tagged native builds and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "NEXUS CITY $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/NEXUS-CITY.exe dist/NEXUS-CITY.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false

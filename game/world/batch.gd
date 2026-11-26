@@ -12,7 +12,7 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, tint: Color, uv_size :
 	var i := vertices.size()
 	vertices.append_array(PackedVector3Array([a,b,c,d]))
 	var normal := (c-a).cross(b-a).normalized()
-	var col := tint.srgb_to_linear()
+	var col := tint
 	for j in 4:
 		normals.append(normal)
 		colors.append(col)
@@ -57,3 +57,26 @@ func install(parent: Node3D, material: Material) -> MeshInstance3D:
 	item.material_override = material
 	parent.add_child(item)
 	return item
+
+
+func ellipsoid(p: Vector3, radii: Vector3, tint: Color, slices := 8) -> void:
+	for level in 4:
+		var a := level*PI/4-PI*.5
+		var b := (level+1)*PI/4-PI*.5
+		for j in slices:
+			var t := j*TAU/slices
+			var u := (j+1)*TAU/slices
+			var p0 := p+radii*Vector3(cos(t)*cos(a),sin(a),sin(t)*cos(a))
+			var p1 := p+radii*Vector3(cos(u)*cos(a),sin(a),sin(u)*cos(a))
+			var p2 := p+radii*Vector3(cos(u)*cos(b),sin(b),sin(u)*cos(b))
+			var p3 := p+radii*Vector3(cos(t)*cos(b),sin(b),sin(t)*cos(b))
+			quad(p0,p1,p2,p3,tint.lightened(.025*level))
+
+func beam(a: Vector3, b: Vector3, width: float, tint: Color) -> void:
+	var axis := (b-a).normalized()
+	var side := axis.cross(Vector3.FORWARD if absf(axis.z)<.8 else Vector3.RIGHT).normalized()*width*.5
+	var front := axis.cross(side).normalized()*width*.5
+	var corners := [side+front,-side+front,-side-front,side-front]
+	for i in 4:
+		var j := (i+1)%4
+		quad(a+corners[j],a+corners[i],b+corners[i],b+corners[j],tint)
