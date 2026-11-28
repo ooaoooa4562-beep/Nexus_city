@@ -23,7 +23,9 @@ const CONTRACTS := [
 var chapter := 0
 var step := 0
 var timer := 0.0
-var nodes_hit := 0
+var node_mask := 0
+var nodes_hit: int:
+	get: return (node_mask&1)+((node_mask>>1)&1)+((node_mask>>2)&1)
 var side := -1
 var parcels := 0
 
@@ -38,19 +40,19 @@ func advance() -> void:
 	if done(): return
 	step += 1
 	timer=0
-	nodes_hit=0
+	node_mask=0
 	if step>=CHAPTERS[chapter][1].size():
 		step=0
 		chapter+=1
 	if not done() and task()[0]=="timed": timer=180
 
 func data() -> Dictionary:
-	return {"chapter":chapter,"step":step,"timer":timer,"hit":nodes_hit,"side":side,"parcels":parcels}
+	return {"chapter":chapter,"step":step,"timer":timer,"mask":node_mask,"side":side,"parcels":parcels}
 
 func restore(s: Dictionary) -> void:
 	chapter=clampi(int(s.get("chapter",0)),0,CHAPTERS.size())
 	step=0 if done() else clampi(int(s.get("step",0)),0,CHAPTERS[chapter][1].size()-1)
 	timer=clampf(float(s.get("timer",0)),0,180)
-	nodes_hit=clampi(int(s.get("hit",0)),0,2)
+	node_mask=clampi(int(s.get("mask",(1<<clampi(int(s.get("hit",0)),0,2))-1)),0,6)
 	side=clampi(int(s.get("side",-1)),-1,CONTRACTS.size()-1)
 	parcels=maxi(0,int(s.get("parcels",0)))

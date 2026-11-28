@@ -45,7 +45,7 @@ func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(1.91,1.08,4.33)
 	col.shape = shape
-	col.position.y = .68
+	col.position.y = .54
 	add_child(col)
 	floor_snap_length = .35
 	var origin := Vector3(roundf(p.x/Atlas.BLOCK)*Atlas.BLOCK,0,roundf(p.z/Atlas.BLOCK)*Atlas.BLOCK)
@@ -65,6 +65,7 @@ func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) ->
 	var front := -transform.basis.z
 	var desired := front*speed
 	var grip := 3.7 if slick else 7.2
+	if brake: grip*=.60
 	velocity.x = lerpf(velocity.x,desired.x,minf(1,grip*dt))
 	velocity.z = lerpf(velocity.z,desired.z,minf(1,grip*dt))
 	velocity.y = maxf(-18,velocity.y-dt*18)

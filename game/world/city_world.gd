@@ -56,6 +56,7 @@ func _ready() -> void:
 		var p := Vector3(cos(a),0,sin(a))*(735+50*sin(i*17))
 		hills.crown(p,115+35*cos(i),50+42*sin(i*5),Color("918e97"))
 	hills.install(self,surfaces)
+	add_skyline()
 	configure_rain()
 	update_climate(0)
 
@@ -143,6 +144,12 @@ func make_block(id: Vector2i) -> Node3D:
 	rng.seed = (id.x+17)*7717+(id.y+22)*391
 	var accent := Color(ACCENTS[int(id.x>=0)+2*int(id.y<0)])
 	detail.box(Vector3(36,.055,36),Vector3(58,.11,58),Color("c2b9a6"))
+	for slab in 12:
+		var t:=7.0+slab*5
+		detail.box(Vector3(t,.113,9),Vector3(.042,.006,4),Color("aaac9e"))
+		detail.box(Vector3(9,.113,t),Vector3(4,.006,.042),Color("aaac9e"))
+	detail.box(Vector3(36,.06,7.03),Vector3(58,.13,.23),Color("d8d2bc"))
+	detail.box(Vector3(7.03,.06,36),Vector3(.23,.13,58),Color("d8d2bc"))
 	for i in 6:
 		var pos := i*12+6.0
 		detail.box(Vector3(pos,.019,0),Vector3(4,.02,.11),Color("e0b77b"))
@@ -165,6 +172,8 @@ func make_block(id: Vector2i) -> Node3D:
 		var h := rng.randf_range(7,18)
 		if id.x>=0 and id.y<0: h += rng.randf_range(4,31)
 		var named := not place.is_empty() and lot==0
+		if id==Vector2i(0,-1) and lot==2: h=48
+		if id==Vector2i(-1,0) and lot==3: h=32
 		if named:
 			x = 28
 			z = 24
@@ -172,6 +181,7 @@ func make_block(id: Vector2i) -> Node3D:
 			d = 20
 			h = 9.5
 		var tint := Color(WALL_TINT[rng.randi()%WALL_TINT.size()])
+		detail.quad(Vector3(x-w*.5,.12,z-d*.5),Vector3(x+w*.5,.12,z-d*.5),Vector3(x+w*.5+2,.12,z+d*.5+1.6),Vector3(x-w*.5+2,.12,z+d*.5+1.6),Color("aaab9b"))
 		var center := Vector3(x,h*.5,z)
 		var dim := Vector3(w,h,d)
 		walls.box(center,dim,tint,true)
@@ -250,7 +260,7 @@ func open_room(place: String) -> Vector3:
 		box_shape(room,pair[0],pair[1])
 	art.box(Vector3(0,.7,-4),Vector3(8,1.4,1.5),accent)
 	box_shape(room,Vector3(0,.7,-4),Vector3(8,1.4,1.5))
-	art.box(Vector3(0,4.30,0),Vector3(14.3,.16,16.3),Color("d1ccba"))
+	art.quad(Vector3(-7,4.24,-8),Vector3(-7,4.24,8),Vector3(7,4.24,8),Vector3(7,4.24,-8),Color("d1ccba"))
 	for z in [-4,0,4]:
 		art.box(Vector3(0,4.04,z),Vector3(4,.09,.27),Color("fff0c9"))
 	if place in ["radio","mast","archive","press"]:
@@ -340,3 +350,31 @@ func build_harbor(block: StaticBody3D, art: RefCounted, id: Vector2i) -> void:
 	art.beam(p+Vector3(0,14,0),p+Vector3(0,18,0),.30,Color("cc8a57"))
 	art.box(p+Vector3(-13.7,11.8,0),Vector3(.07,4.2,.07),Color("405b65"))
 	if id==Vector2i(-4,3): sign_text(block,"ПРИЛИВ   /   БАССЕЙН  7",Vector3(36,3.2,10),.024)
+
+func add_skyline() -> void:
+	# Each proxy covers four blocks and is visible beyond the detailed stream.
+	for cx in range(-4,4):
+		for cz in range(-4,4):
+			var lod:=Batch.new()
+			var parent:=Node3D.new()
+			parent.position=Vector3(cx*144,0,cz*144)
+			add_child(parent)
+			for x in 2:
+				for z in 2:
+					var id:=Vector2i(cx*2+x,cz*2+z)
+					if id.x in [-5,-4] and id.y in [3,4]: continue
+					var r:=RandomNumberGenerator.new()
+					r.seed=(id.x+17)*7717+(id.y+22)*391
+					for lot in 4:
+						var w:=r.randf_range(15,21)
+						var d:=r.randf_range(15,22)
+						var h:=r.randf_range(7,18)
+						if id.x>=0 and id.y<0: h+=r.randf_range(4,31)
+						var tint:=Color(WALL_TINT[r.randi()%WALL_TINT.size()])
+						var px: float=24+(lot%2)*26+x*72
+						var pz: float=26+(lot/2)*24+z*72
+						lod.box(Vector3(px,h*.5,pz),Vector3(w,h,d),tint.darkened(.12))
+			if not lod.vertices.is_empty():
+				var mesh:=lod.install(parent,surfaces)
+				mesh.visibility_range_begin=203
+				mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

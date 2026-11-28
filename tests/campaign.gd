@@ -39,6 +39,52 @@ func run() -> void:
 	check(game.playing and game.hud.page=="" and game.world.blocks.size()<=25,"new shift and bounded stream")
 	check(game.player.limbs.size()==4 and null not in game.player.limbs,"imported articulated mesh")
 	check(game.last_car.wheels.size()==4 and null not in game.last_car.wheels,"original car with four wheels")
+	game.hud.touch=true
+	var finger:=InputEventScreenTouch.new()
+	finger.index=2
+	finger.pressed=true
+	finger.position=game.hud.pad_center+Vector2(0,-48)
+	game.hud.handle_touch(finger)
+	check(game.hud.stick.y<-.8,"virtual joystick delivers a forward axis")
+	var second:=InputEventScreenTouch.new()
+	second.index=3
+	second.position=Vector2(650,280)
+	second.pressed=true
+	game.hud.handle_touch(second)
+	var swipe:=InputEventScreenDrag.new()
+	swipe.index=3
+	swipe.relative=Vector2(30,-20)
+	var old_yaw: float=game.view_yaw
+	game.hud.handle_touch(swipe)
+	check(game.view_yaw!=old_yaw and game.hud.stick.y<-.8,"second finger looks while joystick remains held")
+	finger.pressed=false
+	game.hud.handle_touch(finger)
+	second.pressed=false
+	game.hud.handle_touch(second)
+	check(game.hud.stick==Vector2.ZERO,"lifting movement finger stops input")
+	game.hud.touch=false
+	var obstacle_car=game.add_car(2,Vector3(30,.10,8),PI)
+	obstacle_car.speed=20
+	for tick in 20:
+		obstacle_car.tick(1,0,false,1.0/30,false)
+	check(obstacle_car.hp<100 and obstacle_car.position.z<14,"front impact damages the vehicle and the wall stops it")
+	game.vehicles.erase(obstacle_car)
+	obstacle_car.queue_free()
+	game.world.climate_step=0
+	game.world.hour=0
+	game.world.update_climate(0)
+	check(game.world.sun.light_energy<.12,"night changes actual scene lighting")
+	game.world.hour=8.2
+	game.world.climate_step=0
+	var actor=game.Person.new()
+	actor.setup(1,game.player.position+Vector3(0,0,-2.5))
+	game.people.append(actor)
+	game.add_child(actor)
+	await physics_frame
+	game.camera.basis=Basis.IDENTITY
+	game.pulse()
+	check(actor.stagger>0 and game.stars()>0,"pulse stuns a nearby resident and creates wanted level")
+	game.heat=0
 	counter("radio")
 	check(game.story.step==1,"collect reel at studio counter")
 	door("depot")

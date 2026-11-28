@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Bake many static objects into one draw surface. Mirrored cross products match
-# Godot's clockwise front faces. Vertex colours are converted for linear lighting.
+# Godot's clockwise front faces. Static surface colours use the Compatibility palette.
 var vertices := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()

@@ -114,8 +114,9 @@ def car(name,paint,style):
         body.shell([[(-w*.91,lo,z),(-w,lo+.105,z),(-w*.94,hi,z),(w*.94,hi,z),(w,lo+.105,z),(w*.91,lo,z)]
                     for z,w,lo,hi in rows],tint)
     profile([(-2.27,.78,.34,.63),(-1.94,.98,.28,.82),(-.9,1,.27,.92),(1.30,1,.28,.90),(2.14,.91,.36,.8)],paint)
-    profile([(-1.13,.83,.85,.93),(-.56,.76,.86,1.48),(.69,.77,.86,1.49),(1.45,.84,.84,.94)],"345568")
-    profile([(-.57,.755,1.44,1.50),(-.40,.75,1.45,1.55),(.64,.75,1.45,1.54),(.77,.75,1.43,1.48)],paint)
+    rear_roof = 1.26 if style=="wagon" else .69
+    profile([(-1.13,.83,.85,.93),(-.56,.76,.86,1.48),(rear_roof,.77,.86,1.49),(rear_roof+.76,.84,.84,.94)],"345568")
+    profile([(-.57,.755,1.44,1.50),(-.40,.75,1.45,1.55),(rear_roof-.05,.75,1.45,1.54),(rear_roof+.08,.75,1.43,1.48)],paint)
     for sign in (-1,1):
         body.box(sign*.766,1.18,.10,.062,.58,.11,paint)
         body.box(sign*.92,.66,.1,.055,.043,2.1,"ffdb9f" if style=="taxi" else "c0cec6")
@@ -132,6 +133,11 @@ def car(name,paint,style):
             parts.append(wheel)
     body.box(0,.43,-2.26,1.55,.10,.09,"33434a")
     body.box(0,.58,-2.275,.56,.095,.03,"253439")
+    if style=="wagon":
+        for x in (-.58,.58):
+            body.box(x,1.57,.30,.048,.08,1.63,"435866")
+    body.box(0,.52,2.146,.48,.17,.036,"dcc897")
+    body.box(0,.44,2.14,1.59,.09,.08,"394c55")
     if style=="patrol":
         body.box(0,1.59,.05,.94,.07,.21,"273543")
         for x,tint in [(-.27,"52a9ff"),(.27,"ff5749")]:
@@ -148,7 +154,7 @@ human("officer","3d6279","b98165","303e47","cop")
 car("caldera","cb614a","coupe")
 car("taxi","e7ae4b","taxi")
 car("patrol","638ca4","patrol")
-car("estate","65a59e","coupe")
+car("estate","65a59e","wagon")
 # A repeating two-bay, one-storey facade. The vertex tint identifies each district.
 img=Image.new("RGB",(64,32),"#dddad0")
 draw=ImageDraw.Draw(img)

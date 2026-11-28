@@ -137,7 +137,7 @@ func start_game(resume: bool) -> void:
 	player.rotation.y=view_yaw
 	add_child(player)
 	var car_data: Dictionary=s.get("car",{})
-	last_car=add_car(clampi(int(car_data.get("kind",0)),0,3),read_position(car_data.get("p",[]),Vector3(25,.16,4.6)),float(car_data.get("yaw",-PI/2)))
+	last_car=add_car(clampi(int(car_data.get("kind",0)),0,3),read_position(car_data.get("p",[]),Vector3(25,.035,4.6)),float(car_data.get("yaw",-PI/2)))
 	last_car.hp=clampf(float(car_data.get("hp",100)),0,100)
 	last_car.claimed=true
 	if bool(s.get("driving",false)): board(last_car,false)
@@ -250,7 +250,7 @@ func prompt() -> String:
 
 func _input(event: InputEvent) -> void:
 	if not hud.is_inside_tree(): return
-	if hud.handle_touch(event):
+	if (event is InputEventScreenTouch or event is InputEventScreenDrag) and hud.handle_touch(hud.make_input_local(event)):
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -469,8 +469,10 @@ func update_goal() -> void:
 		mat.emission_enabled=true
 		mat.emission=Color("d65b35")
 		geo.material=mat
-		for i in range(story.nodes_hit,3):
+		for i in 3:
+			if story.node_mask & (1<<i): continue
 			var node:=MeshInstance3D.new()
+			node.set_meta("channel",i)
 			node.mesh=geo
 			node.position=Atlas.door("mast")+Vector3(-4+4*i,1.6,-2.6)
 			jammer.add_child(node)
@@ -486,7 +488,7 @@ func pulse() -> void:
 		for node in jammer.get_children():
 			var dir: Vector3=node.global_position-p
 			if dir.length()<8 and dir.normalized().dot(aim)>.30:
-				story.nodes_hit+=1
+				story.node_mask |= 1<<int(node.get_meta("channel"))
 				if story.nodes_hit>=3: complete_task()
 				else:
 					update_goal()
