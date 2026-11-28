@@ -37,6 +37,7 @@ func _ready() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("c3cdd0")
 	environment.fog_enabled = true
+	environment.fog_sky_affect = .22
 	environment.fog_density = 0.003
 	var env := WorldEnvironment.new()
 	env.environment = environment
@@ -92,8 +93,8 @@ func update_climate(dt: float) -> void:
 	painted.set_shader_parameter("night",1-daylight)
 	water.set_shader_parameter("night",1-daylight)
 	sun.rotation_degrees = Vector3(-18-daylight*42, hour*15,0)
-	sun.light_energy = lerpf(.06,1.0,daylight)*(1 if weather==0 else .66)
-	environment.ambient_light_energy = lerpf(.42,.95,daylight)
+	sun.light_energy = lerpf(.06,.77,daylight)*(1 if weather==0 else .66)
+	environment.ambient_light_energy = lerpf(.42,.81,daylight)
 	var sky_mat: ProceduralSkyMaterial = environment.sky.sky_material
 	sky_mat.sky_curve=.14
 	sky_mat.sky_top_color = Color("17283e").lerp(Color("519fc9") if weather==0 else Color("80919b"),daylight)
@@ -349,7 +350,10 @@ func build_harbor(block: StaticBody3D, art: RefCounted, id: Vector2i) -> void:
 	art.beam(p+Vector3(0,18,0),p+Vector3(-14,14,0),.16,Color("8b7761"))
 	art.beam(p+Vector3(0,14,0),p+Vector3(0,18,0),.30,Color("cc8a57"))
 	art.box(p+Vector3(-13.7,11.8,0),Vector3(.07,4.2,.07),Color("405b65"))
-	if id==Vector2i(-4,3): sign_text(block,"ПРИЛИВ   /   БАССЕЙН  7",Vector3(36,3.2,10),.024)
+	if id==Vector2i(-4,3):
+		art.box(Vector3(50,2.45,11.60),Vector3(7.3,1.15,.18),Color("31545b"))
+		for x in [47.1,52.9]: art.box(Vector3(x,1.10,11.60),Vector3(.15,2.2,.15),Color("656f6b"))
+		sign_text(block,"ПРИЛИВ   /   БАССЕЙН  7",Vector3(50,2.47,11.48),.016)
 
 func add_skyline() -> void:
 	# Each proxy covers four blocks and is visible beyond the detailed stream.

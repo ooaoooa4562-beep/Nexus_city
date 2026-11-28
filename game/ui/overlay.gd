@@ -102,7 +102,15 @@ func show_page(id: String) -> void:
 			button("Начать новую смену",func(): show_page("confirm") if game.has_save() else game.start_game(false))
 			button("Настройки",func(): show_page("settings"))
 			button("Управление",func(): show_page("help"))
+			button("Об игре",func(): show_page("credits"))
 			if not OS.has_feature("mobile"): button("Выйти",func(): get_tree().quit())
+		"credits":
+			caption("NEXUS CITY",36)
+			caption("Частота прилива   /   0.1.0",19,ORANGE)
+			caption("Город, сюжет, модели, текстура фасадов и звук созданы для этой игры.")
+			button("Вернуться",func(): show_page("main"))
+			caption("Godot Engine",22,MINT)
+			caption(Engine.get_license_text(),14)
 		"confirm":
 			caption("Новая смена",32)
 			caption("Начало новой истории заменит текущее сохранение.")
