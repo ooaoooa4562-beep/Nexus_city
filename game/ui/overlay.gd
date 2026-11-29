@@ -53,7 +53,8 @@ func _layout() -> void:
 	var width:=minf(425,size.x*.49)
 	panel.position=Vector2(maxf(20,size.x*.055),maxf(14,size.y*.085))
 	panel.size=Vector2(width,size.y-panel.position.y*2)
-	pad_center=Vector2(112,size.y-108)
+	scale_ui=clampf(minf(size.x/1152.0,size.y/648.0),.65,1.35)
+	pad_center=Vector2(112,size.y/scale_ui-108)*scale_ui
 	queue_redraw()
 
 func caption(s: String, px:=18, col:=INK) -> void:
@@ -273,31 +274,31 @@ func _draw() -> void:
 		draw_arc(size*.5,10+(1-strength)*86,0,TAU,48,Color(.45,1,.90,strength),3)
 		draw_arc(size*.5,7+(1-strength)*55,0,TAU,48,Color(1,.77,.46,strength),2)
 	if touch:
-		draw_circle(pad_center,70,Color(.06,.16,.18,.62))
-		draw_arc(pad_center,69,0,TAU,40,MINT,2)
-		draw_circle(pad_center+stick*48,23,Color(.65,.92,.86,.78))
+		draw_circle(pad_center,70*scale_ui,Color(.06,.16,.18,.62))
+		draw_arc(pad_center,69*scale_ui,0,TAU,40,MINT,2)
+		draw_circle(pad_center+stick*48*scale_ui,23*scale_ui,Color(.65,.92,.86,.78))
 		for control in touch_actions():
 			var pt: Vector2=control[0]
-			draw_circle(pt,29,Color(.04,.13,.15,.83))
-			draw_arc(pt,29,0,TAU,32,MINT,1)
-			draw_string(face,pt+Vector2(-27,5),control[1],HORIZONTAL_ALIGNMENT_CENTER,54,14)
+			draw_circle(pt,32*scale_ui,Color(.04,.13,.15,.83))
+			draw_arc(pt,32*scale_ui,0,TAU,32,MINT,1)
+			draw_string(face,pt+Vector2(-32,5)*scale_ui,control[1],HORIZONTAL_ALIGNMENT_CENTER,64*scale_ui,roundi(12*scale_ui))
 
 func touch_actions() -> Array:
-	return [[size-Vector2(68,73),"E","use"],[size-Vector2(142,76),"F","car"],[size-Vector2(60,147),"◎","pulse"],[size-Vector2(135,147),"V","view"],[Vector2(size.x-52,184),"☰","pause"],[Vector2(size.x-120,184),"GPS","map"],[size-Vector2(220,74),"⎵","brake"]]
+	return [[size-Vector2(48,48)*scale_ui,"Действ.","use"],[size-Vector2(124,48)*scale_ui,"Авто","car"],[size-Vector2(48,124)*scale_ui,"Импульс","pulse"],[size-Vector2(124,124)*scale_ui,"Вид","view"],[Vector2(size.x-48*scale_ui,184*scale_ui),"☰","pause"],[Vector2(size.x-124*scale_ui,184*scale_ui),"GPS","map"],[size-Vector2(200,48)*scale_ui,"Прыжок" if not game.vehicle else "Тормоз","brake"]]
 
 func handle_touch(event: InputEvent) -> bool:
 	if not page.is_empty() or not touch: return false
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if event.position.distance_to(pad_center)<100:
+			if stick_id==-1 and event.position.distance_to(pad_center)<100*scale_ui:
 				stick_id=event.index
-				stick=((event.position-pad_center)/54).limit_length(1)
+				stick=((event.position-pad_center)/(54*scale_ui)).limit_length(1)
 			else:
 				for c in touch_actions():
-					if event.position.distance_to(c[0])<34:
+					if event.position.distance_to(c[0])<34*scale_ui:
 						game.command(c[2])
 						return true
-				look_id=event.index
+				if look_id==-1: look_id=event.index
 		else:
 			if event.index==stick_id:
 				stick_id=-1
@@ -305,7 +306,7 @@ func handle_touch(event: InputEvent) -> bool:
 			if event.index==look_id: look_id=-1
 		return true
 	if event is InputEventScreenDrag:
-		if event.index==stick_id: stick=((event.position-pad_center)/54).limit_length(1)
+		if event.index==stick_id: stick=((event.position-pad_center)/(54*scale_ui)).limit_length(1)
 		elif event.index==look_id: game.look(event.relative*.78)
 		return true
 	return false
