@@ -275,7 +275,7 @@ func open_room(place: String) -> Vector3:
 			art.box(Vector3(x,1.97,-4.45),Vector3(.98,.55,.03),Color("82bcb7"))
 			for fader in 4:
 				art.box(Vector3(x-.4+fader*.20,1.58,-4),Vector3(.08,.05,.20),Color("e9ba7e"))
-	elif place in ["shop","clinic","garage"]:
+	elif place in ["shop","clinic","garage","armory"]:
 		for level in 3:
 			art.box(Vector3(4.8,.66+level*.76,-5.6),Vector3(3.6,.13,1),accent)
 			for item in 5:
