@@ -144,7 +144,7 @@ func start_game(resume: bool) -> void:
 	last_car.hp=clampf(float(car_data.get("hp",100)),0,100)
 	last_car.claimed=true
 	if bool(s.get("driving",false)): board(last_car,false)
-	elif Atlas.PLACES.has(str(s.get("room",""))):
+	elif Atlas.valid_room(str(s.get("room",""))):
 		player.position=world.open_room(s.room)
 		view_yaw=0
 	playing=true
@@ -224,6 +224,9 @@ func near_door() -> String:
 	var p:=outdoor_position()
 	for id in Atlas.PLACES:
 		if p.distance_to(Atlas.door(id))<4.9: return id
+	for block in world.blocks.values():
+		for key in block.get_meta_list():
+			if str(key).begins_with("building:") and p.distance_to(block.get_meta(key))<3.2: return str(key)
 	return ""
 
 func near_car() -> Car:
@@ -264,10 +267,10 @@ func prompt() -> String:
 	if world.interior!="":
 		var rel:=player.position-world.room.position
 		if rel.z>3: return "E   •   Выйти на улицу"
-		if rel.z<-.65: return "E   •   Стойка — "+str(Atlas.PLACES[world.interior][1])
+		if rel.z<-.65: return "E   •   Стойка — "+Atlas.room_name(world.interior)
 		return "Стойка в глубине зала"
 	var id:=near_door()
-	if id!="": return "E   •   "+str(Atlas.PLACES[id][1])
+	if id!="": return "E   •   "+Atlas.room_name(id)
 	if not vehicle:
 		var c:=near_car()
 		if c: return "F   •   За руль "+str(Car.NAMES[c.kind])
