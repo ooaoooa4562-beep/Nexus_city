@@ -320,6 +320,7 @@ func _input(event: InputEvent) -> void:
 					KEY_F: command("car")
 					KEY_V: command("fight")
 					KEY_C: command("view")
+					KEY_B: command("boost")
 					KEY_SPACE: command("brake")
 			else: return
 		else: return
@@ -361,6 +362,8 @@ func command(action: String) -> void:
 			elif near_car(): begin_boarding(near_car())
 		"pulse": pulse()
 		"fight": fight()
+		"boost":
+			if vehicle and vehicle.activate_boost(): hud.toast("JET BOOST!",2.0)
 
 func board(c: Car, alarm:=true) -> void:
 	if alarm and c.autonomous:
