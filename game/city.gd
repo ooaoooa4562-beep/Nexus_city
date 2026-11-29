@@ -30,6 +30,11 @@ var health := 100.0
 var kits := 1
 var fuses := 0
 var heat := 0.0
+var pursuit_memory := 0.0
+var boarding_car: Car
+var boarding_driver: Person
+var boarding_time := 0.0
+var drive_look := false
 var cooldown := 0.0
 var injury_time := 0.0
 var foot_time := 0.0
@@ -317,7 +322,7 @@ func look(delta: Vector2) -> void:
 	manual_look=1.6
 
 func command(action: String) -> void:
-	if death_timer>0.0: return
+	if death_timer>0.0 or is_instance_valid(boarding_car): return
 	if action=="pause":
 		if not playing:
 			if hud.page!="main": hud.show_page("main")
@@ -342,7 +347,7 @@ func command(action: String) -> void:
 			if is_instance_valid(flying): leave_aircraft()
 			elif nearby_aircraft(): enter_aircraft(nearby_aircraft())
 			elif vehicle: dismount()
-			elif near_car(): board(near_car())
+			elif near_car(): begin_boarding(near_car())
 		"pulse": pulse()
 
 func board(c: Car, alarm:=true) -> void:
@@ -634,15 +639,18 @@ func spawn_population() -> void:
 			a.setup(kind,spawn)
 			add_child(a)
 			people.append(a)
-		if vehicles.size()<7:
+		if vehicles.size()<7+stars():
 			var spawn_car:=origin+Vector3(rng.randf_range(10,33),.18,3)
 			var clear:=true
 			for c in vehicles:
 				if c.position.distance_to(spawn_car)<8: clear=false
 			if clear and spawn_car.distance_to(p)>12:
-				add_car(rng.randi_range(1,3),spawn_car,-PI/2,true)
+				add_car(3 if stars()>=2 and rng.randf()<float(stars())*.15 else rng.randi_range(0,2),spawn_car,-PI/2,true)
 
 func respawn() -> void:
+	boarding_car=null
+	boarding_driver=null
+	pursuit_memory=0.0
 	if vehicle:
 		vehicle.rig.show()
 		vehicle.dashboard.hide()
@@ -675,6 +683,10 @@ func _physics_process(dt: float) -> void:
 		if death_timer<=0.0: respawn()
 		return
 	if not hud.page.is_empty(): return
+	if is_instance_valid(boarding_car):
+		advance_boarding(dt)
+		camera_follow(dt)
+		return
 	var movement:=hud.stick
 	movement+=Vector2(int(key_down(KEY_D,KEY_RIGHT))-int(key_down(KEY_A,KEY_LEFT)),int(key_down(KEY_S,KEY_DOWN))-int(key_down(KEY_W,KEY_UP)))
 	movement=movement.limit_length(1)
@@ -740,7 +752,9 @@ func _physics_process(dt: float) -> void:
 					sounds.cue("bump")
 	else:
 		if player.position.y < world.room.position.y-3: player.position=world.room.position+Vector3(0,1,4.5)
-	if heat>0 and not cops_close: heat=maxf(0,heat-dt*(1.6 if world.interior=="" else .85))
+	if cops_close: pursuit_memory=8.0+stars()*3.0
+	else: pursuit_memory=maxf(0.0,pursuit_memory-dt)
+	if heat>0 and pursuit_memory<=0.0: heat=maxf(0,heat-dt*(1.6 if world.interior=="" else .85))
 	if health<=0:
 		death_timer=3.5
 		sounds.loops(false,0,false)
@@ -791,3 +805,47 @@ func leave_aircraft() -> void:
 	player.collision_mask=1
 	flying.remove_meta("piloted")
 	flying=null
+
+func begin_boarding(c: Car) -> void:
+	if not c.autonomous:
+		board(c)
+		return
+	if absf(c.speed)>5.0:
+		hud.toast("Подождите, пока машина остановится.")
+		return
+	boarding_car=c
+	boarding_time=0.0
+	c.autonomous=false
+	c.speed=0.0
+	c.velocity=Vector3.ZERO
+	boarding_driver=Person.new()
+	boarding_driver.setup(3 if c.kind==3 else 1,c.to_global(Vector3(-.65,.1,-.4)))
+	add_child(boarding_driver)
+	boarding_driver.collision_layer=0
+	boarding_driver.collision_mask=0
+	player.position=c.to_global(Vector3(-1.7,.1,-.4))
+	player.rotation.y=c.rotation.y-PI*.5
+
+func advance_boarding(dt: float) -> void:
+	boarding_time+=dt
+	var c := boarding_car
+	if boarding_time<.65:
+		player.rig.rotation.z=sin(boarding_time/.65*PI)*.20
+		if is_instance_valid(boarding_driver):
+			boarding_driver.position=c.to_global(Vector3(lerpf(-.65,-2.2,boarding_time/.65),.1,-.4))
+	elif boarding_time<1.15:
+		player.rig.rotation.z=0.0
+		if is_instance_valid(boarding_driver):
+			boarding_driver.rig.rotation.z=lerpf(0.0,.45,(boarding_time-.65)/.5)
+	else:
+		if is_instance_valid(boarding_driver):
+			boarding_driver.rig.rotation.z=0.0
+			boarding_driver.collision_layer=1
+			boarding_driver.collision_mask=1
+			boarding_driver.fright=8.0
+			people.append(boarding_driver)
+		boarding_driver=null
+		boarding_car=null
+		heat=minf(100.0,heat+21.0)
+		board(c,false)
+		hud.toast("Угон замечен. Полиция предупреждена.")
