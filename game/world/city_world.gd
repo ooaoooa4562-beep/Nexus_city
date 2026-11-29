@@ -319,6 +319,7 @@ func open_room(place: String) -> Vector3:
 	if place=="nightclub":
 		build_nightclub(art)
 	elif place=="school":
+		add_school_audio()
 		art.box(Vector3(0,2.3,-7.5),Vector3(6,1.6,.15),Color("355b48"))
 		for x in [-4.0,0.0,4.0]:
 			for z in [-1.0,1.2]:
@@ -775,9 +776,25 @@ func build_railway() -> void:
 				tire.material=steel
 				wheel.mesh=tire
 				wheel.position=Vector3(side*.72,-.15,z)
+				var axle := Node3D.new()
+				axle.position=wheel.position
+				wheel.position=Vector3.ZERO
 				wheel.rotation.z=PI*.5
-				wheel.add_to_group("rail_wheel")
-				coach.add_child(wheel)
+				axle.add_to_group("rail_wheel")
+				coach.add_child(axle)
+				axle.add_child(wheel)
+				for spoke in 5:
+					var mark := MeshInstance3D.new()
+					var bar := BoxMesh.new()
+					bar.size=Vector3(.025,.035,.28)
+					var rim := StandardMaterial3D.new()
+					rim.albedo_color=Color("aab0b5")
+					bar.material=rim
+					mark.mesh=bar
+					var angle := TAU*spoke/5.0
+					mark.position=Vector3(side*.10,cos(angle)*.16,sin(angle)*.16)
+					mark.rotation.x=-angle
+					axle.add_child(mark)
 	update_train(0.0)
 
 func update_train(dt: float) -> void:
@@ -807,7 +824,7 @@ func update_train(dt: float) -> void:
 		var ahead := rail_path.sample_baked(fposmod(offset+1.0,length))
 		coach.position=p
 		for child in coach.get_children():
-			if child.is_in_group("rail_wheel"): child.rotate_object_local(Vector3.UP,rail_speed*dt/.36)
+			if child.is_in_group("rail_wheel"): (child as Node3D).rotate_object_local(Vector3.RIGHT,rail_speed*dt/.36)
 		if p.distance_squared_to(ahead)>.01: coach.look_at(ahead,Vector3.UP)
 
 func build_coast() -> void:
@@ -842,3 +859,28 @@ func build_green_space(block: StaticBody3D,art: RefCounted,id: Vector2i) -> void
 	else:
 		art.ellipsoid(Vector3(48,.3,48),Vector3(5,.4,5),Color("80b5c7"))
 	art.install(block,surfaces)
+
+func add_school_audio() -> void:
+	var bell := AudioStreamPlayer3D.new()
+	var wav := AudioStreamWAV.new()
+	wav.format=AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate=22050
+	var samples := PackedByteArray()
+	samples.resize(22050*2*2)
+	for i in 44100:
+		var t := float(i)/22050.0
+		var phase := fmod(t,.5)
+		var envelope := exp(-phase*9.0)
+		var signal_value := (sin(TAU*880.0*t)+.35*sin(TAU*1320.0*t))*.35*envelope
+		samples.encode_s16(i*2,int(signal_value*32767.0))
+	wav.data=samples
+	bell.stream=wav
+	bell.volume_db=-16
+	bell.position=Vector3(0,2.8,-6)
+	room.add_child(bell)
+	bell.play()
+	var timer := Timer.new()
+	timer.wait_time=45.0
+	room.add_child(timer)
+	timer.timeout.connect(func(): bell.play())
+	timer.start()
