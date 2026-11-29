@@ -2,6 +2,8 @@ extends CharacterBody3D
 const Finish = preload("res://actors/finish.gd")
 const Atlas = preload("res://world/atlas.gd")
 const SKINS = [preload("res://assets/courier.glb"),preload("res://assets/resident.glb"),preload("res://assets/worker.glb"),preload("res://assets/officer.glb")]
+var idle_phase := 0.0
+var head: Node3D
 var rig: Node3D
 var limbs: Array[Node3D] = []
 var pace := 0.0
@@ -14,11 +16,12 @@ var wait_time := 0.0
 var role := 0
 
 func setup(kind: int, p: Vector3) -> void:
-	role = kind
+	role = clampi(kind,0,SKINS.size()-1)
 	position = p
-	rig = SKINS[kind].instantiate()
+	rig = SKINS[role].instantiate()
 	add_child(rig)
 	Finish.dress(rig)
+	head = rig.find_child("Head",true,false)
 	Finish.contact(self,.42,.34)
 	for key in ["ArmL","ArmR","LegL","LegR"]:
 		limbs.append(rig.find_child(key,true,false))
@@ -50,8 +53,13 @@ func walk(direction: Vector3, speed: float, dt: float, turn := true) -> void:
 	var moving := Vector2(velocity.x,velocity.z).length()
 	pace += dt*(3+moving*2)
 	for i in limbs.size():
-		limbs[i].rotation.x = sin(pace)*minf(.70,moving*.16)*[1,-1,-1,1][i]
-	rig.position.y = absf(cos(pace))*minf(.036,moving*.008)
+		if is_instance_valid(limbs[i]):
+			var swing: float = sin(pace)*minf(.70,moving*.16)*[1,-1,-1,1][i]
+			limbs[i].rotation.x = lerpf(limbs[i].rotation.x,swing,minf(1.0,dt*12.0))
+	idle_phase += dt
+	rig.position.y = absf(cos(pace))*minf(.036,moving*.008) + sin(idle_phase*2.1)*.004
+	if is_instance_valid(head):
+		head.rotation.y = lerpf(head.rotation.y,sin(idle_phase*.8)*.16 if moving<.2 else 0.0,minf(1.0,dt*3.0))
 	rig.rotation.z = move_toward(rig.rotation.z,-.48 if stagger>0 else 0.0,dt*3)
 
 func ai(target: Vector3, wanted: bool, dt: float) -> void:
@@ -61,6 +69,10 @@ func ai(target: Vector3, wanted: bool, dt: float) -> void:
 	if stagger>0 or wait_time>0:
 		walk(Vector3.ZERO,0,dt)
 		return
+	if circuit.is_empty():
+		walk(Vector3.ZERO,0.0,dt)
+		return
+	waypoint = posmod(waypoint,circuit.size())
 	var dest := circuit[waypoint]
 	var speed := gait
 	if role==3 and wanted:
