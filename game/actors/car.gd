@@ -11,6 +11,9 @@ var damage_yaw := 0.0
 var rig: Node3D
 var wheels: Array[Node3D] = []
 var speed := 0.0
+var gear := 1
+var indicator := 0
+var signal_lamps: Array[MeshInstance3D] = []
 var hp := 100.0
 var impact := 0.0
 var occupied := false
@@ -62,13 +65,19 @@ func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 	next = 1
 	traffic_target=Atlas.cell(p)
 	add_vehicle_details()
+	add_cabin()
 
 func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) -> float:
 	impact = maxf(impact-dt,0)
+	gear=clampi(1+floori(absf(speed)/7.0),1,5) if speed>=0 else -1
+	indicator=0 if absf(steer)<.18 else (1 if steer>0 else -1)
+	for i in signal_lamps.size():
+		var mat := signal_lamps[i].material_override as StandardMaterial3D
+		mat.emission_enabled=indicator==(-1 if i==0 else 1) and fmod(Time.get_ticks_msec()/1000.0,1.0)<.5
 	var cap := lerpf(10.0, TOP_SPEED[kind], hp/100.0)
 	if hp<=0: throttle=0
 	var acceleration: float = ACCELERATION[kind] if throttle*speed>=0 else 18.0
-	speed = move_toward(speed,maxf(throttle,0)*cap+minf(throttle,0)*8,dt*(acceleration if absf(throttle)>.05 else 3.4))
+	speed = move_toward(speed,maxf(throttle,0)*cap+minf(throttle,0)*8,dt*(acceleration*(1.0-.09*maxi(gear-1,0)) if absf(throttle)>.05 else 3.4))
 	if brake: speed = move_toward(speed,0,dt*22)
 	wheel_turn = move_toward(wheel_turn,-steer*.56,dt*2.8)
 	rotation.y += wheel_turn*clampf(speed/3.4,-2.9,2.9)*dt
@@ -195,3 +204,33 @@ func add_vehicle_details() -> void:
 			lamp.material_override=mat
 			rig.add_child(lamp)
 			if rear: brake_lamps.append(lamp)
+
+func add_cabin() -> void:
+	for side in [-1.0,1.0]:
+		var lamp := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size=Vector3(.15,.08,.04)
+		lamp.mesh=mesh
+		lamp.position=Vector3(side*.84,.65,2.19)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color=Color("aa6824")
+		mat.emission=Color("ffae22")
+		mat.emission_energy_multiplier=2.0
+		lamp.material_override=mat
+		rig.add_child(lamp)
+		signal_lamps.append(lamp)
+	for side in [-1.0,1.0]:
+		var seat := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size=Vector3(.53,.25,.62)
+		seat.mesh=mesh
+		seat.position=Vector3(side*.39,-.33,.67)
+		dashboard.add_child(seat)
+	var wheel := MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius=.13
+	ring.outer_radius=.18
+	wheel.mesh=ring
+	wheel.rotation.x=PI*.35
+	wheel.position=Vector3(-.38,.13,.36)
+	dashboard.add_child(wheel)
