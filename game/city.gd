@@ -1,4 +1,5 @@
 extends Node3D
+const Flight = preload("res://actors/flight.gd")
 const Atlas = preload("res://world/atlas.gd")
 const World = preload("res://world/city_world.gd")
 const Car = preload("res://actors/car.gd")
@@ -8,6 +9,8 @@ const Store = preload("res://systems/store.gd")
 const Overlay = preload("res://ui/overlay.gd")
 const Sound = preload("res://systems/sound.gd")
 
+var flight := Flight.new()
+var flying: Node3D
 var world := World.new()
 var sounds := Sound.new()
 var hud := Overlay.new()
@@ -21,11 +24,17 @@ var story := Story.new()
 var beacon := MeshInstance3D.new()
 var jammer: Node3D
 var playing := false
+var death_timer := 0.0
 var money := 90
 var health := 100.0
 var kits := 1
 var fuses := 0
 var heat := 0.0
+var pursuit_memory := 0.0
+var boarding_car: Car
+var boarding_driver: Person
+var boarding_time := 0.0
+var drive_look := false
 var cooldown := 0.0
 var injury_time := 0.0
 var foot_time := 0.0
@@ -39,6 +48,8 @@ var first_person := false
 var manual_look := 0.0
 var brake_time := 0.0
 var gps := ""
+var dialogue_index := 0
+var pulse_upgrade := false
 var options := {"quality":0,"resolution":1,"shadows":0,"effects":1,"sound":1}
 var rng := RandomNumberGenerator.new()
 
@@ -100,6 +111,8 @@ func cycle_option(key: String, count: int) -> void:
 func has_save() -> bool: return not Store.read_dict(Store.FILE).is_empty()
 
 func cleanup() -> void:
+	if is_instance_valid(flying): flying.remove_meta("piloted")
+	flying=null
 	if world.interior!="": world.close_room()
 	for c in vehicles: c.queue_free()
 	vehicles.clear()
@@ -117,6 +130,7 @@ func start_game(resume: bool) -> void:
 	story=Story.new()
 	story.restore(s.get("story",{}))
 	money=maxi(0,int(s.get("money",90)))
+	pulse_upgrade=bool(s.get("pulse_upgrade",false))
 	kits=maxi(0,int(s.get("kits",1)))
 	fuses=maxi(0,int(s.get("fuses",0)))
 	health=clampf(float(s.get("hp",100)),1,100)
@@ -141,10 +155,11 @@ func start_game(resume: bool) -> void:
 	last_car.hp=clampf(float(car_data.get("hp",100)),0,100)
 	last_car.claimed=true
 	if bool(s.get("driving",false)): board(last_car,false)
-	elif Atlas.PLACES.has(str(s.get("room",""))):
+	elif Atlas.valid_room(str(s.get("room",""))):
 		player.position=world.open_room(s.room)
 		view_yaw=0
 	playing=true
+	death_timer=0.0
 	save_time=0
 	injury_time=2
 	spawn_time=0
@@ -174,7 +189,7 @@ func vec(p: Vector3) -> Array: return [p.x,p.y,p.z]
 
 func save_game() -> bool:
 	if not playing or not player or not last_car: return false
-	var data: Dictionary={"version":1,"money":money,"hp":health,"kits":kits,"fuses":fuses,"heat":heat,"first":first_person,"yaw":view_yaw,
+	var data: Dictionary={"version":1,"pulse_upgrade":pulse_upgrade,"money":money,"hp":health,"kits":kits,"fuses":fuses,"heat":heat,"first":first_person,"yaw":view_yaw,
 		"hour":world.hour,"weather":world.weather,"climate_time":world.climate_time,"story":story.data(),"gps":gps,"room":world.interior,"position":vec(outdoor_position()),
 		"driving":vehicle!=null,"car":{"kind":last_car.kind,"p":vec(last_car.position),"yaw":last_car.rotation.y,"hp":last_car.hp}}
 	save_time=0
@@ -192,6 +207,7 @@ func leave_to_menu() -> void:
 	hud.show_page("main")
 
 func outdoor_position() -> Vector3:
+	if is_instance_valid(flying): return flying.position
 	if world.interior!="": return Atlas.door(world.interior)
 	if vehicle: return vehicle.position
 	return player.position if player else Atlas.SPAWN
@@ -221,6 +237,10 @@ func near_door() -> String:
 	var p:=outdoor_position()
 	for id in Atlas.PLACES:
 		if p.distance_to(Atlas.door(id))<4.9: return id
+	for block in world.blocks.values():
+		var entrances: Dictionary = block.get_meta("building_entrances", {})
+		for key in entrances:
+			if p.distance_to(entrances[key])<3.2: return str(key)
 	return ""
 
 func near_car() -> Car:
@@ -234,18 +254,43 @@ func near_car() -> Car:
 			distance=d
 	return best
 
+func near_person() -> Person:
+	if vehicle or world.interior!="": return null
+	var best: Person=null
+	var distance:=3.2
+	for actor in people:
+		if actor.stagger>0 or actor.fright>0 or (actor.role==3 and stars()>0): continue
+		var d:=player.position.distance_to(actor.position)
+		if d<distance:
+			best=actor
+			distance=d
+	return best
+
+func talk(actor: Person) -> void:
+	var lines := ["Добрый день! Сегодня в порту тихо.","На побережье отличный вид на закат.","У мастерской можно починить машину.","Слышали новости по радио?"]
+	if actor.role==3: lines=["Добрый день. Соблюдайте правила движения.","Патруль следит за порядком."]
+	actor.wait_time=4.0
+	actor.talk_time=3.5
+	var heading:=player.position-actor.position
+	actor.rotation.y=atan2(-heading.x,-heading.z)
+	hud.toast(lines[dialogue_index % lines.size()],4.0)
+	dialogue_index+=1
+
 func prompt() -> String:
+	if is_instance_valid(flying): return "W/S — тяга • A/D — поворот • SPACE — вверх • E — вниз • F — выход"
+	if nearby_aircraft(): return "F • Пилотировать"
 	if not player: return ""
 	if world.interior!="":
 		var rel:=player.position-world.room.position
 		if rel.z>3: return "E   •   Выйти на улицу"
-		if rel.z<-.65: return "E   •   Стойка — "+str(Atlas.PLACES[world.interior][1])
+		if rel.z<-.65: return "E   •   Стойка — "+Atlas.room_name(world.interior)
 		return "Стойка в глубине зала"
 	var id:=near_door()
-	if id!="": return "E   •   "+str(Atlas.PLACES[id][1])
+	if id!="": return "E   •   "+Atlas.room_name(id)
 	if not vehicle:
 		var c:=near_car()
 		if c: return "F   •   За руль "+str(Car.NAMES[c.kind])
+		if near_person(): return "E   •   Поговорить"
 	return ""
 
 func _input(event: InputEvent) -> void:
@@ -278,6 +323,7 @@ func look(delta: Vector2) -> void:
 	manual_look=1.6
 
 func command(action: String) -> void:
+	if death_timer>0.0 or is_instance_valid(boarding_car): return
 	if action=="pause":
 		if not playing:
 			if hud.page!="main": hud.show_page("main")
@@ -294,12 +340,15 @@ func command(action: String) -> void:
 			first_person=not first_person
 			camera_follow(1)
 		"brake":
-			if vehicle: brake_time=.65
+			if vehicle or is_instance_valid(flying): brake_time=.65
 			elif player.is_on_floor(): player.velocity.y=6.4
-		"use": interact()
+		"use":
+			if not is_instance_valid(flying): interact()
 		"car":
-			if vehicle: dismount()
-			elif near_car(): board(near_car())
+			if is_instance_valid(flying): leave_aircraft()
+			elif nearby_aircraft(): enter_aircraft(nearby_aircraft())
+			elif vehicle: dismount()
+			elif near_car(): begin_boarding(near_car())
 		"pulse": pulse()
 
 func board(c: Car, alarm:=true) -> void:
@@ -319,6 +368,8 @@ func board(c: Car, alarm:=true) -> void:
 	hud.queue_redraw()
 
 func dismount() -> void:
+	hud.pedal=0.0
+	hud.pedal_id=-1
 	if absf(vehicle.speed)>5:
 		hud.toast("Снизьте скорость, чтобы выйти.",2)
 		return
@@ -374,7 +425,10 @@ func interact() -> void:
 			hud.show_page("counter")
 		return
 	var id:=near_door()
-	if id=="": return
+	if id=="":
+		var actor:=near_person()
+		if actor: talk(actor)
+		return
 	if not story.done() and story.task()[1]==id:
 		var mode: String=story.task()[0]
 		if mode in ["drive","timed"]:
@@ -418,6 +472,17 @@ func buy(item: String) -> void:
 	hud.toast("Покупка в сумке.")
 	if item=="fuse" and not story.done() and story.task()[0]=="buy": complete_task()
 	else: save_game()
+
+func buy_pulse_upgrade() -> void:
+	if world.interior!="armory" or pulse_upgrade: return
+	if money<120:
+		hud.toast("Недостаточно средств.")
+		return
+	money-=120
+	pulse_upgrade=true
+	sounds.cue("coin")
+	hud.toast("Игровой импульсный модуль улучшен.")
+	save_game()
 
 func repair() -> void:
 	if not last_car or last_car.position.distance_to(Atlas.door("garage"))>30: hud.toast("Припаркуйте машину в 30 метрах от мастерской.")
@@ -479,7 +544,7 @@ func update_goal() -> void:
 
 func pulse() -> void:
 	if vehicle or cooldown>0: return
-	cooldown=.65
+	cooldown=.45 if pulse_upgrade else .65
 	flash_left=.16
 	sounds.cue("pulse")
 	var p:=player.position+Vector3.UP
@@ -577,15 +642,18 @@ func spawn_population() -> void:
 			a.setup(kind,spawn)
 			add_child(a)
 			people.append(a)
-		if vehicles.size()<7:
+		if vehicles.size()<7+stars():
 			var spawn_car:=origin+Vector3(rng.randf_range(10,33),.18,3)
 			var clear:=true
 			for c in vehicles:
 				if c.position.distance_to(spawn_car)<8: clear=false
 			if clear and spawn_car.distance_to(p)>12:
-				add_car(rng.randi_range(1,3),spawn_car,-PI/2,true)
+				add_car(3 if stars()>=2 and rng.randf()<float(stars())*.15 else rng.randi_range(0,2),spawn_car,-PI/2,true)
 
 func respawn() -> void:
+	boarding_car=null
+	boarding_driver=null
+	pursuit_memory=0.0
 	if vehicle:
 		vehicle.rig.show()
 		vehicle.dashboard.hide()
@@ -612,10 +680,28 @@ func _physics_process(dt: float) -> void:
 			preview_time+=dt
 			preview_camera()
 		return
+	if death_timer>0.0:
+		death_timer=maxf(0.0,death_timer-dt)
+		hud.queue_redraw()
+		if death_timer<=0.0: respawn()
+		return
 	if not hud.page.is_empty(): return
+	if is_instance_valid(boarding_car):
+		advance_boarding(dt)
+		camera_follow(dt)
+		return
 	var movement:=hud.stick
 	movement+=Vector2(int(key_down(KEY_D,KEY_RIGHT))-int(key_down(KEY_A,KEY_LEFT)),int(key_down(KEY_S,KEY_DOWN))-int(key_down(KEY_W,KEY_UP)))
 	movement=movement.limit_length(1)
+	if is_instance_valid(flying):
+		flight.step(flying,bool(flying.get_meta("helicopter",false)),movement,Input.is_physical_key_pressed(KEY_SPACE) or brake_time>0,Input.is_physical_key_pressed(KEY_E),dt)
+		brake_time=maxf(0.0,brake_time-dt)
+		world.stream(flying.position)
+		world.update_climate(dt)
+		camera.position=flying.position+flying.transform.basis*Vector3(0,5,15)
+		camera.look_at(flying.position)
+		hud.queue_redraw()
+		return
 	world.update_climate(dt)
 	world.stream(outdoor_position())
 	manual_look-=dt
@@ -625,7 +711,7 @@ func _physics_process(dt: float) -> void:
 	brake_time-=dt
 	flash_left=maxf(flash_left-dt,0)
 	if vehicle:
-		var hit:=vehicle.tick(-movement.y,movement.x,Input.is_physical_key_pressed(KEY_SPACE) or brake_time>0,dt,world.weather==2)
+		var hit:=vehicle.tick(hud.pedal if hud.touch else -movement.y,movement.x,Input.is_physical_key_pressed(KEY_SPACE) or brake_time>0,dt,world.weather==2)
 		if hit>4:
 			sounds.cue("bump")
 			health=maxf(0,health-maxf(0,hit-11)*1.2)
@@ -669,8 +755,14 @@ func _physics_process(dt: float) -> void:
 					sounds.cue("bump")
 	else:
 		if player.position.y < world.room.position.y-3: player.position=world.room.position+Vector3(0,1,4.5)
-	if heat>0 and not cops_close: heat=maxf(0,heat-dt*(1.6 if world.interior=="" else .85))
-	if health<=0: respawn()
+	if cops_close: pursuit_memory=8.0+stars()*3.0
+	else: pursuit_memory=maxf(0.0,pursuit_memory-dt)
+	if heat>0 and pursuit_memory<=0.0: heat=maxf(0,heat-dt*(1.6 if world.interior=="" else .85))
+	if health<=0:
+		death_timer=3.5
+		sounds.loops(false,0,false)
+		hud.queue_redraw()
+		return
 	if not story.done() and story.task()[0]=="timed":
 		story.timer-=dt
 		if story.timer<=0:
@@ -690,3 +782,73 @@ func _physics_process(dt: float) -> void:
 
 func key_down(a: Key,b: Key) -> bool:
 	return Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b)
+
+func nearby_aircraft() -> Node3D:
+	if not player or vehicle or world.interior!="": return null
+	for craft in world.aircraft:
+		if craft.position.y<2.0 and craft.position.distance_to(player.position)<8.0: return craft
+	return null
+
+func enter_aircraft(craft: Node3D) -> void:
+	flying=craft
+	flight=Flight.new()
+	craft.set_meta("piloted",true)
+	player.hide()
+	player.collision_layer=0
+	player.collision_mask=0
+	hud.toast("Управление полётом: W/S, A/D, SPACE, E.")
+
+func leave_aircraft() -> void:
+	if not flight.grounded or absf(flight.speed)>3.0:
+		hud.toast("Сначала приземлитесь и остановитесь.")
+		return
+	player.position=flying.position+Vector3(4,.1,0)
+	player.show()
+	player.collision_layer=1
+	player.collision_mask=1
+	flying.remove_meta("piloted")
+	flying=null
+
+func begin_boarding(c: Car) -> void:
+	if not c.autonomous:
+		board(c)
+		return
+	if absf(c.speed)>5.0:
+		hud.toast("Подождите, пока машина остановится.")
+		return
+	boarding_car=c
+	boarding_time=0.0
+	c.autonomous=false
+	c.speed=0.0
+	c.velocity=Vector3.ZERO
+	boarding_driver=Person.new()
+	boarding_driver.setup(3 if c.kind==3 else 1,c.to_global(Vector3(-.65,.1,-.4)))
+	add_child(boarding_driver)
+	boarding_driver.collision_layer=0
+	boarding_driver.collision_mask=0
+	player.position=c.to_global(Vector3(-1.7,.1,-.4))
+	player.rotation.y=c.rotation.y-PI*.5
+
+func advance_boarding(dt: float) -> void:
+	boarding_time+=dt
+	var c := boarding_car
+	if boarding_time<.65:
+		player.rig.rotation.z=sin(boarding_time/.65*PI)*.20
+		if is_instance_valid(boarding_driver):
+			boarding_driver.position=c.to_global(Vector3(lerpf(-.65,-2.2,boarding_time/.65),.1,-.4))
+	elif boarding_time<1.15:
+		player.rig.rotation.z=0.0
+		if is_instance_valid(boarding_driver):
+			boarding_driver.rig.rotation.z=lerpf(0.0,.45,(boarding_time-.65)/.5)
+	else:
+		if is_instance_valid(boarding_driver):
+			boarding_driver.rig.rotation.z=0.0
+			boarding_driver.collision_layer=1
+			boarding_driver.collision_mask=1
+			boarding_driver.fright=8.0
+			people.append(boarding_driver)
+		boarding_driver=null
+		boarding_car=null
+		heat=minf(100.0,heat+21.0)
+		board(c,false)
+		hud.toast("Угон замечен. Полиция предупреждена.")

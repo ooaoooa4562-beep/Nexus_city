@@ -4,6 +4,8 @@ const BLOCK := 72.0
 const EDGE := 8
 const SPAWN := Vector3(22, 0.25, 8)
 const PLACES := {
+	"airport": [Vector2i(3,-6),"Аэропорт Nexus","NEXUS AIRPORT"],
+	"armory": [Vector2i(2, 0), "Магазин снаряжения", "АРСЕНАЛ / 12"],
 	"radio": [Vector2i(0, 0), "Радио «Волна»", "ВОЛНА  /  91.6"],
 	"shop": [Vector2i(-1, 0), "Кооператив «Маяк»", "МАЯК  /  МАРКЕТ"],
 	"depot": [Vector2i(2, 1), "Депо прилива", "ДЕПО  /  04"],
@@ -18,6 +20,21 @@ const POINT := Vector2(30, 12)
 const DISTRICTS := ["Старый порт", "Медный квартал", "Северный эфир", "Соляные сады"]
 
 static func door(id: String) -> Vector3:
+	if id=="airport": return Vector3(252,.15,-387)
+	if not PLACES.has(id):
+		var parts := id.split(":")
+		var cell_id := Vector2i(int(parts[1]),int(parts[2]))
+		var lot := int(parts[3])
+		var rng := RandomNumberGenerator.new()
+		rng.seed = (cell_id.x+17)*7717+(cell_id.y+22)*391
+		var depth := 0.0
+		for i in range(lot+1):
+			rng.randf_range(15,21)
+			depth = rng.randf_range(15,22)
+			rng.randf_range(7,18)
+			if cell_id.x>=0 and cell_id.y<0: rng.randf_range(4,31)
+			rng.randi()
+		return Vector3(cell_id.x*BLOCK+24+(lot%2)*26,.12,cell_id.y*BLOCK+26+floori(lot/2.0)*24-depth*.5-1.0)
 	var a: Vector2i = PLACES[id][0]
 	return Vector3(a.x * BLOCK + POINT.x, 0.12, a.y * BLOCK + POINT.y)
 
@@ -59,3 +76,27 @@ static func route(start: Vector2, end: Vector2) -> PackedVector2Array:
 	points.append(b[0])
 	points.append(end)
 	return points
+
+static func building_id(cell_id: Vector2i, lot: int) -> String:
+	return "building:%d:%d:%d"%[cell_id.x,cell_id.y,lot]
+
+static func valid_room(id: String) -> bool:
+	if PLACES.has(id): return true
+	var p := id.split(":")
+	if p.size()!=4 or p[0]!="building": return false
+	for i in range(1,4):
+		if not p[i].is_valid_int(): return false
+	return int(p[1])>=-EDGE and int(p[1])<EDGE and int(p[2])>=-EDGE and int(p[2])<EDGE and int(p[3])>=0 and int(p[3])<4
+
+static func room_name(id: String) -> String:
+	if PLACES.has(id): return PLACES[id][1]
+	var p := id.split(":")
+	return ["Жилой дом","Кафе","Офис","Магазин"][posmod(int(p[1])+int(p[2])+int(p[3]),4)]
+
+static func signal_phase(cell_id: Vector2i) -> int:
+	var t := fmod(Time.get_ticks_msec()/1000.0 + posmod(cell_id.x*3+cell_id.y*5,12),28.0)
+	return 0 if t<11.0 else (1 if t<13.0 else (2 if t<14.0 else (3 if t<25.0 else (4 if t<27.0 else 5))))
+
+static func signal_allows(cell_id: Vector2i, along_x: bool) -> bool:
+	var phase := signal_phase(cell_id)
+	return phase==0 if along_x else phase==3

@@ -20,6 +20,10 @@ var climate_step := 0.0
 var room: Node3D
 var interior := ""
 var effects := true
+var aircraft: Array[Node3D] = []
+var flight_time := 0.0
+var signal_clock := 0.0
+var signal_materials: Array[StandardMaterial3D] = []
 
 func _ready() -> void:
 	surfaces.vertex_color_use_as_albedo = true
@@ -58,6 +62,7 @@ func _ready() -> void:
 		hills.crown(p,115+35*cos(i),50+42*sin(i*5),Color("918e97"))
 	hills.install(self,surfaces)
 	add_skyline()
+	create_aircraft()
 	configure_rain()
 	update_climate(0)
 
@@ -81,6 +86,8 @@ func configure_rain() -> void:
 	add_child(rain)
 
 func update_climate(dt: float) -> void:
+	update_signals(dt)
+	update_aircraft(dt)
 	hour = fmod(hour+dt/45.0,24.0)
 	climate_time += dt
 	if climate_time >= 100:
@@ -139,6 +146,7 @@ func make_block(id: Vector2i) -> Node3D:
 	block.position = Vector3(id.x*Atlas.BLOCK,0,id.y*Atlas.BLOCK)
 	add_child(block)
 	var detail := Batch.new()
+	add_signals(block,id)
 	var walls := Batch.new()
 	var far := Batch.new()
 	var rng := RandomNumberGenerator.new()
@@ -158,9 +166,17 @@ func make_block(id: Vector2i) -> Node3D:
 	for i in 7:
 		detail.box(Vector3(-4.5+i*1.5,.022,8.2),Vector3(.7,.015,2),Color("d5cdb9"))
 		detail.box(Vector3(8.2,.022,-4.5+i*1.5),Vector3(2,.015,.7),Color("d5cdb9"))
+	if id.x in [3,4,5] and id.y in [-7,-6]:
+		build_airport(block,detail,id)
+		detail.install(block,surfaces)
+		return block
 	var place := ""
 	for key in Atlas.PLACES:
 		if Atlas.PLACES[key][0] == id: place = key
+	if place.is_empty() and biome(id) != "urban" and not (id.x in [-5,-4] and id.y in [3,4]):
+		build_landscape(block, detail, id, rng)
+		detail.install(block,surfaces)
+		return block
 	if id.x in [-5,-4] and id.y in [3,4]:
 		build_harbor(block,detail,id)
 		detail.install(block,surfaces)
@@ -204,7 +220,14 @@ func make_block(id: Vector2i) -> Node3D:
 			storefront(detail,x,14.0,accent)
 			if place=="mast" or place=="radio":
 				antenna(detail,Vector3(x,h+2,z),1.0 if place=="radio" else 1.6)
-		elif h>22 or (lot==2 and id==Vector2i.ZERO):
+		else:
+			var address := Atlas.building_id(id,lot)
+			var entry := Vector3(x,0,z-d*.5-1.0)
+			var entrances: Dictionary = block.get_meta("building_entrances", {})
+			entrances[address]=entry+block.position
+			block.set_meta("building_entrances",entrances)
+			detail.box(entry+Vector3(0,1.15,.91),Vector3(1.55,2.3,.16),Color("324e55"))
+		if not named and (h>22 or (lot==2 and id==Vector2i.ZERO)):
 			var peak := 7.0 + h*.16
 			var roof := Vector3(x,h+peak*.5,z)
 			walls.box(roof,Vector3(w*.62,peak,d*.7),tint,true)
@@ -212,7 +235,7 @@ func make_block(id: Vector2i) -> Node3D:
 			detail.box(roof+Vector3.UP*peak*.5,Vector3(w*.65,.5,d*.73),accent)
 			for rib in [-1,0,1]:
 				detail.box(Vector3(x+rib*w*.3,h*.52,z-d*.5-.10),Vector3(.46,h*1.04,.30),tint.lightened(.25))
-		elif lot%2==0:
+		elif not named and lot%2==0:
 			storefront(detail,x,z-d*.5,accent)
 
 	for tree_pos in [Vector3(10,0,18),Vector3(62,0,52),Vector3(42,0,63)]:
@@ -255,7 +278,7 @@ func open_room(place: String) -> Vector3:
 	room.position = Vector3(1800,4,0)
 	add_child(room)
 	var art := Batch.new()
-	var accent := Color(ACCENTS[Atlas.PLACES.keys().find(place)%4])
+	var accent := Color(ACCENTS[posmod(place.hash(),4)])
 	for pair in [[Vector3(0,-.15,0),Vector3(14,.3,16)],[Vector3(0,2,-8),Vector3(14,4,.3)],[Vector3(0,2,8),Vector3(14,4,.3)],[Vector3(-7,2,0),Vector3(.3,4,16)],[Vector3(7,2,0),Vector3(.3,4,16)]]:
 		art.box(pair[0],pair[1],Color("cfbba0") if pair[0].y < 0 else Color("708b88"))
 		box_shape(room,pair[0],pair[1])
@@ -264,23 +287,39 @@ func open_room(place: String) -> Vector3:
 	art.quad(Vector3(-7,4.24,-8),Vector3(-7,4.24,8),Vector3(7,4.24,8),Vector3(7,4.24,-8),Color("d1ccba"))
 	for z in [-4,0,4]:
 		art.box(Vector3(0,4.04,z),Vector3(4,.09,.27),Color("fff0c9"))
-	if place in ["radio","mast","archive","press"]:
+	if place=="airport":
+		for i in 4:
+			art.box(Vector3(-4.5+i*3.0,.55,1),Vector3(2.3,.15,.7),Color("506b80"))
+			art.box(Vector3(-4.5+i*3.0,.95,1.3),Vector3(2.3,.65,.15),Color("506b80"))
+		sign_text(room,"DEPARTURES / CHECK-IN",Vector3(0,3,-7.6),.025)
+	elif place in ["radio","mast","archive","press"]:
 		for x in [-2.3,0,2.3]:
 			art.box(Vector3(x,1.49,-4.2),Vector3(1.55,.14,.75),Color("374d53"))
 			art.box(Vector3(x,1.97,-4.53),Vector3(1.15,.76,.11),Color("36535a"))
 			art.box(Vector3(x,1.97,-4.45),Vector3(.98,.55,.03),Color("82bcb7"))
 			for fader in 4:
 				art.box(Vector3(x-.4+fader*.20,1.58,-4),Vector3(.08,.05,.20),Color("e9ba7e"))
-	elif place in ["shop","clinic","garage"]:
+	elif place in ["shop","clinic","garage","armory"]:
 		for level in 3:
 			art.box(Vector3(4.8,.66+level*.76,-5.6),Vector3(3.6,.13,1),accent)
 			for item in 5:
 				art.box(Vector3(3.5+item*.58,.94+level*.76,-5.6),Vector3(.34,.49,.45),[Color("e5bf8c"),Color("aa755e"),Color("8db1aa")][(item+level)%3])
+	elif not Atlas.PLACES.has(place):
+		var category := Atlas.room_name(place)
+		for i in 3:
+			var p := Vector3(-4.5+i*4.5,.45,1.0)
+			art.box(p,Vector3(2.0,.9,1.2),Color("94745b"))
+			box_shape(room,p,Vector3(2.0,.9,1.2))
+			art.box(p+Vector3(0,.55,0),Vector3(1.8,.15,1.1),accent)
+		if category=="Жилой дом":
+			art.box(Vector3(4.5,.5,-5.5),Vector3(2.8,1.0,3.0),Color("c9b8a0"))
+		else:
+			for i in 4: art.box(Vector3(4.8,.5+i*.7,-6),Vector3(2.8,.15,.8),accent)
 	else:
 		for i in 4:
 			art.box(Vector3(4.7,.62+i*.44,-5.6),Vector3(2.6-i*.21,1.05,.99),Color("b28a67"))
 	art.box(Vector3(0,2.6,7.72),Vector3(9,1.35,.15),Color("294a51"))
-	sign_text(room,Atlas.PLACES[place][2],Vector3(0,2.6,7.6),.022)
+	sign_text(room,Atlas.room_name(place),Vector3(0,2.6,7.6),.022)
 	for i in 5:
 		art.box(Vector3(i*2.0-4,2.2,-7.69),Vector3(1.7,1.5,.25),accent.lightened(i*.09))
 		art.box(Vector3(-5.5,1,3-i*1.5),Vector3(1.6,2,1.1),Color("ad896d"))
@@ -367,6 +406,11 @@ func add_skyline() -> void:
 				for z in 2:
 					var id:=Vector2i(cx*2+x,cz*2+z)
 					if id.x in [-5,-4] and id.y in [3,4]: continue
+					if biome(id) != "urban":
+						var named := false
+						for key in Atlas.PLACES:
+							if Atlas.PLACES[key][0] == id: named = true
+						if not named: continue
 					var r:=RandomNumberGenerator.new()
 					r.seed=(id.x+17)*7717+(id.y+22)*391
 					for lot in 4:
@@ -382,3 +426,146 @@ func add_skyline() -> void:
 				var mesh:=lod.install(parent,surfaces)
 				mesh.visibility_range_begin=203
 				mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func biome(id: Vector2i) -> String:
+	if id.x >= 5 and id.y >= 1: return "beach"
+	if id.x <= -6 and id.y >= 0: return "wetland"
+	if id.y <= -6: return "forest"
+	if id.y >= 6: return "farm"
+	return "urban"
+
+func build_landscape(parent: Node3D, art: RefCounted, id: Vector2i, rng: RandomNumberGenerator) -> void:
+	var zone := biome(id)
+	var tint := Color("738b51")
+	match zone:
+		"beach": tint = Color("dfc79b")
+		"wetland": tint = Color("596d49")
+		"forest": tint = Color("486b43")
+		"farm": tint = Color("9a8255")
+	art.box(Vector3(36,.13,36),Vector3(56,.06,56),tint)
+	if zone == "farm":
+		for i in 12:
+			art.box(Vector3(13+i*4,.19,36),Vector3(1.6,.12,43),Color("718a42"))
+		return
+	if zone == "beach" or zone == "wetland":
+		var pond := Batch.new()
+		pond.box(Vector3(43,.19,40),Vector3(30,.05,38),Color.WHITE)
+		pond.install(parent,water)
+	for i in (18 if zone == "forest" else 7):
+		var p := Vector3(rng.randf_range(13,zone_edge(zone)),.18,rng.randf_range(13,59))
+		var h := rng.randf_range(3.2,6.0)
+		art.box(p+Vector3.UP*h*.5,Vector3(.35,h,.35),Color("80684c"))
+		if zone == "beach":
+			for j in 5:
+				var a := TAU*j/5.0
+				art.beam(p+Vector3.UP*h,p+Vector3(cos(a)*2.4,h-.7,sin(a)*2.4),.38,Color("608c4b"))
+		else:
+			art.ellipsoid(p+Vector3.UP*h,Vector3(1.8,2.2,1.8),Color("527c49"))
+
+func zone_edge(zone: String) -> float:
+	return 24.0 if zone in ["beach","wetland"] else 59.0
+
+func add_signals(block: Node3D,id: Vector2i) -> void:
+	var housing := Batch.new()
+	for axis in 2:
+		var base := Vector3(6.4,0,-6.4) if axis==0 else Vector3(-6.4,0,6.4)
+		housing.box(base+Vector3.UP*2.0,Vector3(.18,4.0,.18),Color("566168"))
+		housing.box(base+Vector3.UP*3.8,Vector3(.46,1.12,.46),Color("20272b"))
+		for lamp in 3:
+			var node := MeshInstance3D.new()
+			var mesh := SphereMesh.new()
+			mesh.radius=.14
+			mesh.height=.28
+			mesh.radial_segments=8
+			mesh.rings=4
+			node.mesh=mesh
+			node.position=base+Vector3.UP*(4.14-lamp*.34)+(Vector3(-.25,0,0) if axis==0 else Vector3(0,0,-.25))
+			var mat := StandardMaterial3D.new()
+			node.material_override=mat
+			node.set_meta("axis",axis)
+			node.set_meta("lamp",lamp)
+			node.add_to_group("traffic_lamps")
+			block.add_child(node)
+	housing.install(block,surfaces)
+
+func update_signals(dt: float) -> void:
+	signal_clock-=dt
+	if signal_clock>0: return
+	signal_clock=.2
+	for node in get_tree().get_nodes_in_group("traffic_lamps"):
+		if node.is_queued_for_deletion(): continue
+		var phase := Atlas.signal_phase(Atlas.cell(node.get_parent().position+Vector3(.1,0,.1)))
+		var axis := int(node.get_meta("axis"))
+		var lamp := int(node.get_meta("lamp"))
+		var active := 2 if phase==axis*3 else (1 if phase==axis*3+1 else 0)
+		var mat: StandardMaterial3D=node.material_override
+		var tint: Color=[Color("ff3428"),Color("ffb52c"),Color("32f075")][lamp]
+		mat.albedo_color=tint if lamp==active else tint.darkened(.86)
+		mat.emission_enabled=lamp==active
+		mat.emission=tint
+		mat.emission_energy_multiplier=1.5
+
+func build_airport(block: Node3D, art: RefCounted, id: Vector2i) -> void:
+	art.box(Vector3(36,.15,36),Vector3(72,.1,72),Color("697477"))
+	art.box(Vector3(36,.22,26),Vector3(72,.04,24),Color("30383e"))
+	for i in 6:
+		art.box(Vector3(6+i*12,.25,26),Vector3(5,.025,.24),Color.WHITE)
+	for z in [15.0,37.0]:
+		art.box(Vector3(36,.25,z),Vector3(72,.025,.15),Color.WHITE)
+	if id==Vector2i(3,-6):
+		art.box(Vector3(36,4,55),Vector3(45,8,16),Color("9eafb5"))
+		box_shape(block,Vector3(36,4,55),Vector3(45,8,16))
+		art.box(Vector3(36,4,46.9),Vector3(42,4,.2),Color("426777"))
+		sign_text(block,"NEXUS AIRPORT",Vector3(36,7,46.7),.04)
+		art.box(Vector3(36,1.2,46.7),Vector3(3,2.4,.2),Color("243e48"))
+	if id==Vector2i(5,-6):
+		art.box(Vector3(55,8,55),Vector3(4,16,4),Color("c4c7bd"))
+		art.box(Vector3(55,16,55),Vector3(8,3,8),Color("426777"))
+		box_shape(block,Vector3(55,8,55),Vector3(4,16,4))
+
+func create_aircraft() -> void:
+	for i in 5:
+		var craft := Node3D.new()
+		craft.set_meta("helicopter",i==2 or i==4)
+		if i>=3:
+			craft.set_meta("parked",true)
+			craft.position=Vector3(260+(i-3)*35,1.1,-410)
+			craft.rotation.y=-PI/2
+		add_child(craft)
+		var art := Batch.new()
+		if i==2 or i==4:
+			art.ellipsoid(Vector3.ZERO,Vector3(1.5,1.5,3.1),Color("637b87"))
+			art.beam(Vector3(0,.2,1.2),Vector3(0,.6,4.5),.28,Color("637b87"))
+			art.box(Vector3(0,1.2,0),Vector3(.3,.6,.3),Color("30383e"))
+			var rotor := Node3D.new()
+			rotor.name="Rotor"
+			rotor.position.y=1.55
+			craft.add_child(rotor)
+			var blades := Batch.new()
+			blades.box(Vector3.ZERO,Vector3(8,.07,.22),Color("333b40"))
+			blades.box(Vector3.ZERO,Vector3(.22,.07,8),Color("333b40"))
+			blades.install(rotor,surfaces)
+		else:
+			art.ellipsoid(Vector3.ZERO,Vector3(1.5,1.5,7.5),Color("e3e7e5"))
+			art.box(Vector3(0,-.15,.3),Vector3(12,.19,2.1),Color("c4d0d5"))
+			art.box(Vector3(0,.1,5.2),Vector3(4,.15,1.5),Color("c4d0d5"))
+			art.box(Vector3(0,1.2,5.1),Vector3(.22,2.2,1.7),Color("557e98"))
+			for x in [-2.8,2.8]:
+				art.ellipsoid(Vector3(x,-.65,.2),Vector3(.8,.8,1.7),Color("687b84"))
+		art.install(craft,surfaces)
+		aircraft.append(craft)
+
+func update_aircraft(dt: float) -> void:
+	flight_time+=dt
+	for i in aircraft.size():
+		var craft := aircraft[i]
+		if craft.has_meta("piloted") or craft.has_meta("parked"):
+			var parked_rotor := craft.get_node_or_null("Rotor") as Node3D
+			if parked_rotor and craft.has_meta("piloted"): parked_rotor.rotation.y+=dt*32.0
+			continue
+		var angle := flight_time*(.12 if i==2 else .065)+i*TAU/3.0
+		var radius := 180.0 if i==2 else 420.0
+		craft.position=Vector3(270+cos(angle)*radius,65.0+i*22.0,-310+sin(angle)*radius)
+		craft.rotation.y=-angle
+		var rotor := craft.get_node_or_null("Rotor") as Node3D
+		if rotor: rotor.rotation.y+=dt*32.0

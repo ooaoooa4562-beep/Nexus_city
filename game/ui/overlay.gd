@@ -53,7 +53,8 @@ func _layout() -> void:
 	var width:=minf(425,size.x*.49)
 	panel.position=Vector2(maxf(20,size.x*.055),maxf(14,size.y*.085))
 	panel.size=Vector2(width,size.y-panel.position.y*2)
-	pad_center=Vector2(112,size.y-108)
+	scale_ui=clampf(minf(size.x/1152.0,size.y/648.0),.65,1.35)
+	pad_center=Vector2(112,size.y/scale_ui-108)*scale_ui
 	queue_redraw()
 
 func caption(s: String, px:=18, col:=INK) -> void:
@@ -150,10 +151,15 @@ func show_page(id: String) -> void:
 			if game.story.side>=0: caption("Заказ: "+str(game.story.CONTRACTS[game.story.side][0]))
 			button("В город",func(): show_page(""))
 		"counter":
-			caption(Atlas.PLACES[game.world.interior][1],26)
+			caption(Atlas.room_name(game.world.interior),26)
+			if not Atlas.PLACES.has(game.world.interior):
+				button("Осмотреть помещение",func(): toast("Вы осмотрели помещение."); show_page(""))
 			if game.world.interior=="shop":
 				button("Плавкая вставка   35 ₦",func(): game.buy("fuse"); show_page("counter"))
 				button("Аптечка   40 ₦",func(): game.buy("kit"); show_page("counter"))
+			if game.world.interior=="armory":
+				if game.pulse_upgrade: caption("Импульсный модуль установлен.")
+				else: button("Импульсный модуль   120 ₦",func(): game.buy_pulse_upgrade(); show_page("counter"))
 			if game.world.interior=="garage":
 				button("Ремонт последней машины   65 ₦",func(): game.repair(); show_page("counter"))
 			for i in game.story.CONTRACTS.size():
@@ -232,6 +238,9 @@ func map_draw(rect: Rect2, large: bool) -> void:
 
 func _draw() -> void:
 	if not game or not face: return
+	if game.death_timer>0.0:
+		draw_death()
+		return
 	if not page.is_empty():
 		draw_rect(Rect2(Vector2.ZERO,size),Color(.025,.076,.086,.30))
 		if page=="map":
@@ -251,7 +260,8 @@ func _draw() -> void:
 	var right:=size.x-235
 	plate(Rect2(right,18,215,72))
 	lettering(Vector2(right+12,43),"%02d:%02d   •   %d ₦"%[int(game.world.hour),int(fmod(game.world.hour,1)*60),game.money],20)
-	lettering(Vector2(right+12,68),"HP %d   %s"%[ceili(game.health),"★".repeat(game.stars())+"☆".repeat(5-game.stars())],17,ORANGE)
+	lettering(Vector2(right+12,68),"HP %d"%ceili(game.health),17,ORANGE)
+	draw_wanted(Vector2(size.x-35,112))
 	var map_size:=128.0 if touch else 155.0
 	var map_pos:=Vector2(21,115) if touch else Vector2(21,size.y-map_size-36)
 	map_draw(Rect2(map_pos,Vector2.ONE*map_size),false)
@@ -266,46 +276,83 @@ func _draw() -> void:
 		plate(Rect2((size.x-ww)/2,size.y*.715,ww,36))
 		lettering(Vector2((size.x-ww)/2+14,size.y*.715+24),hint,17)
 	if game.vehicle:
-		lettering(Vector2(size.x-250,118),"%d км/ч   •   кузов %d%%"%[roundi(absf(game.vehicle.speed)*3.6),roundi(game.vehicle.hp)],18)
+		lettering(Vector2(size.x-250,146),"%d км/ч • %s • %d%%"%[roundi(absf(game.vehicle.speed)*3.6),"R" if game.vehicle.gear<0 else str(game.vehicle.gear),roundi(game.vehicle.hp)],18)
 	draw_circle(size*.5,2,Color(.85,1,.9,.8))
 	if game.flash_left>0:
 		var strength: float=game.flash_left/.16
 		draw_arc(size*.5,10+(1-strength)*86,0,TAU,48,Color(.45,1,.90,strength),3)
 		draw_arc(size*.5,7+(1-strength)*55,0,TAU,48,Color(1,.77,.46,strength),2)
 	if touch:
-		draw_circle(pad_center,70,Color(.06,.16,.18,.62))
-		draw_arc(pad_center,69,0,TAU,40,MINT,2)
-		draw_circle(pad_center+stick*48,23,Color(.65,.92,.86,.78))
+		draw_circle(pad_center,70*scale_ui,Color(.06,.16,.18,.62))
+		draw_arc(pad_center,69*scale_ui,0,TAU,40,MINT,2)
+		draw_circle(pad_center+stick*48*scale_ui,23*scale_ui,Color(.65,.92,.86,.78))
 		for control in touch_actions():
 			var pt: Vector2=control[0]
-			draw_circle(pt,29,Color(.04,.13,.15,.83))
-			draw_arc(pt,29,0,TAU,32,MINT,1)
-			draw_string(face,pt+Vector2(-27,5),control[1],HORIZONTAL_ALIGNMENT_CENTER,54,14)
+			draw_circle(pt,32*scale_ui,Color(.04,.13,.15,.83))
+			draw_arc(pt,32*scale_ui,0,TAU,32,MINT,1)
+			draw_string(face,pt+Vector2(-32,5)*scale_ui,control[1],HORIZONTAL_ALIGNMENT_CENTER,64*scale_ui,roundi(12*scale_ui))
 
 func touch_actions() -> Array:
-	return [[size-Vector2(68,73),"E","use"],[size-Vector2(142,76),"F","car"],[size-Vector2(60,147),"◎","pulse"],[size-Vector2(135,147),"V","view"],[Vector2(size.x-52,184),"☰","pause"],[Vector2(size.x-120,184),"GPS","map"],[size-Vector2(220,74),"⎵","brake"]]
+	if game.vehicle:
+		return [[size-Vector2(48,48)*scale_ui,"Газ","gas"],[size-Vector2(124,48)*scale_ui,"Назад","reverse"],[size-Vector2(48,124)*scale_ui,"Тормоз","brake"],[size-Vector2(124,124)*scale_ui,"Выход","car"],[size-Vector2(200,48)*scale_ui,"Вид","view"],[Vector2(size.x-48*scale_ui,184*scale_ui),"☰","pause"],[Vector2(size.x-124*scale_ui,184*scale_ui),"GPS","map"]]
+	return [[size-Vector2(48,48)*scale_ui,"Действ.","use"],[size-Vector2(124,48)*scale_ui,"Авто","car"],[size-Vector2(48,124)*scale_ui,"Импульс","pulse"],[size-Vector2(124,124)*scale_ui,"Вид","view"],[Vector2(size.x-48*scale_ui,184*scale_ui),"☰","pause"],[Vector2(size.x-124*scale_ui,184*scale_ui),"GPS","map"],[size-Vector2(200,48)*scale_ui,"Прыжок" if not game.vehicle else "Тормоз","brake"]]
+
+var pedal_id := -1
+var pedal := 0.0
 
 func handle_touch(event: InputEvent) -> bool:
 	if not page.is_empty() or not touch: return false
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if event.position.distance_to(pad_center)<100:
+			if stick_id==-1 and event.position.distance_to(pad_center)<100*scale_ui:
 				stick_id=event.index
-				stick=((event.position-pad_center)/54).limit_length(1)
+				stick=((event.position-pad_center)/(54*scale_ui)).limit_length(1)
 			else:
 				for c in touch_actions():
-					if event.position.distance_to(c[0])<34:
-						game.command(c[2])
+					if event.position.distance_to(c[0])<34*scale_ui:
+						if c[2] in ["gas","reverse"]:
+							if pedal_id==-1:
+								pedal_id=event.index
+								pedal=1.0 if c[2]=="gas" else -1.0
+						else: game.command(c[2])
 						return true
-				look_id=event.index
+				if look_id==-1: look_id=event.index
 		else:
+			if event.index==pedal_id:
+				pedal_id=-1
+				pedal=0.0
 			if event.index==stick_id:
 				stick_id=-1
 				stick=Vector2.ZERO
 			if event.index==look_id: look_id=-1
 		return true
 	if event is InputEventScreenDrag:
-		if event.index==stick_id: stick=((event.position-pad_center)/54).limit_length(1)
+		if event.index==stick_id: stick=((event.position-pad_center)/(54*scale_ui)).limit_length(1)
 		elif event.index==look_id: game.look(event.relative*.78)
 		return true
 	return false
+
+func draw_wanted(anchor: Vector2) -> void:
+	var count: int=game.stars()
+	for i in 5:
+		var center := anchor-Vector2((4-i)*32,0)
+		var points := PackedVector2Array()
+		for j in 10:
+			var angle := -PI*.5+j*PI/5.0
+			var radius := 13.0 if j%2==0 else 5.7
+			points.append(center+Vector2(cos(angle),sin(angle))*radius)
+		draw_colored_polygon(points,Color("f4f4f4") if i<count else Color(.15,.17,.19,.7))
+		points.append(points[0])
+		draw_polyline(points,Color(.02,.02,.02,.95),1.8,true)
+
+func draw_death() -> void:
+	var elapsed: float=3.5-game.death_timer
+	var fade := clampf(elapsed/.65,0.0,1.0)
+	draw_rect(Rect2(Vector2.ZERO,size),Color(.05,.05,.05,.58*fade))
+	var band := size.y*.20
+	draw_rect(Rect2(0,(size.y-band)*.5,size.x,band),Color(0,0,0,.83*fade))
+	var font_size := roundi(clampf(size.x*.085,42,110))
+	var word := "WASTED"
+	var baseline := size.y*.5+font_size*.33
+	draw_string_outline(face,Vector2(0,baseline),word,HORIZONTAL_ALIGNMENT_CENTER,size.x,font_size,5,Color(0,0,0,fade))
+	draw_string(face,Vector2(0,baseline),word,HORIZONTAL_ALIGNMENT_CENTER,size.x,font_size,Color(.76,.09,.12,fade))
