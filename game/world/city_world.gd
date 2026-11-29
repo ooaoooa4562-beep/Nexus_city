@@ -208,7 +208,12 @@ func make_block(id: Vector2i) -> Node3D:
 			storefront(detail,x,14.0,accent)
 			if place=="mast" or place=="radio":
 				antenna(detail,Vector3(x,h+2,z),1.0 if place=="radio" else 1.6)
-		elif h>22 or (lot==2 and id==Vector2i.ZERO):
+		else:
+			var address := Atlas.building_id(id,lot)
+			var entry := Vector3(x,0,z-d*.5-1.0)
+			block.set_meta(address,entry+block.position)
+			detail.box(entry+Vector3(0,1.15,.91),Vector3(1.55,2.3,.16),Color("324e55"))
+		if not named and (h>22 or (lot==2 and id==Vector2i.ZERO)):
 			var peak := 7.0 + h*.16
 			var roof := Vector3(x,h+peak*.5,z)
 			walls.box(roof,Vector3(w*.62,peak,d*.7),tint,true)
@@ -216,7 +221,7 @@ func make_block(id: Vector2i) -> Node3D:
 			detail.box(roof+Vector3.UP*peak*.5,Vector3(w*.65,.5,d*.73),accent)
 			for rib in [-1,0,1]:
 				detail.box(Vector3(x+rib*w*.3,h*.52,z-d*.5-.10),Vector3(.46,h*1.04,.30),tint.lightened(.25))
-		elif lot%2==0:
+		elif not named and lot%2==0:
 			storefront(detail,x,z-d*.5,accent)
 
 	for tree_pos in [Vector3(10,0,18),Vector3(62,0,52),Vector3(42,0,63)]:
@@ -259,7 +264,7 @@ func open_room(place: String) -> Vector3:
 	room.position = Vector3(1800,4,0)
 	add_child(room)
 	var art := Batch.new()
-	var accent := Color(ACCENTS[Atlas.PLACES.keys().find(place)%4])
+	var accent := Color(ACCENTS[posmod(place.hash(),4)])
 	for pair in [[Vector3(0,-.15,0),Vector3(14,.3,16)],[Vector3(0,2,-8),Vector3(14,4,.3)],[Vector3(0,2,8),Vector3(14,4,.3)],[Vector3(-7,2,0),Vector3(.3,4,16)],[Vector3(7,2,0),Vector3(.3,4,16)]]:
 		art.box(pair[0],pair[1],Color("cfbba0") if pair[0].y < 0 else Color("708b88"))
 		box_shape(room,pair[0],pair[1])
@@ -280,11 +285,22 @@ func open_room(place: String) -> Vector3:
 			art.box(Vector3(4.8,.66+level*.76,-5.6),Vector3(3.6,.13,1),accent)
 			for item in 5:
 				art.box(Vector3(3.5+item*.58,.94+level*.76,-5.6),Vector3(.34,.49,.45),[Color("e5bf8c"),Color("aa755e"),Color("8db1aa")][(item+level)%3])
+	elif not Atlas.PLACES.has(place):
+		var category := Atlas.room_name(place)
+		for i in 3:
+			var p := Vector3(-4.5+i*4.5,.45,1.0)
+			art.box(p,Vector3(2.0,.9,1.2),Color("94745b"))
+			box_shape(room,p,Vector3(2.0,.9,1.2))
+			art.box(p+Vector3(0,.55,0),Vector3(1.8,.15,1.1),accent)
+		if category=="Жилой дом":
+			art.box(Vector3(4.5,.5,-5.5),Vector3(2.8,1.0,3.0),Color("c9b8a0"))
+		else:
+			for i in 4: art.box(Vector3(4.8,.5+i*.7,-6),Vector3(2.8,.15,.8),accent)
 	else:
 		for i in 4:
 			art.box(Vector3(4.7,.62+i*.44,-5.6),Vector3(2.6-i*.21,1.05,.99),Color("b28a67"))
 	art.box(Vector3(0,2.6,7.72),Vector3(9,1.35,.15),Color("294a51"))
-	sign_text(room,Atlas.PLACES[place][2],Vector3(0,2.6,7.6),.022)
+	sign_text(room,Atlas.room_name(place),Vector3(0,2.6,7.6),.022)
 	for i in 5:
 		art.box(Vector3(i*2.0-4,2.2,-7.69),Vector3(1.7,1.5,.25),accent.lightened(i*.09))
 		art.box(Vector3(-5.5,1,3-i*1.5),Vector3(1.6,2,1.1),Color("ad896d"))
