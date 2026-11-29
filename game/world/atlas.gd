@@ -4,6 +4,7 @@ const BLOCK := 72.0
 const EDGE := 8
 const SPAWN := Vector3(22, 0.25, 8)
 const PLACES := {
+	"armory": [Vector2i(2, 0), "Магазин снаряжения", "АРСЕНАЛ / 12"],
 	"radio": [Vector2i(0, 0), "Радио «Волна»", "ВОЛНА  /  91.6"],
 	"shop": [Vector2i(-1, 0), "Кооператив «Маяк»", "МАЯК  /  МАРКЕТ"],
 	"depot": [Vector2i(2, 1), "Депо прилива", "ДЕПО  /  04"],
