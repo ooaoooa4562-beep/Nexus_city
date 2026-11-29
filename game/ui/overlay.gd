@@ -127,7 +127,7 @@ func show_page(id: String) -> void:
 			button("Сохранить и выйти в меню",func(): game.leave_to_menu())
 		"help":
 			caption("Управление",32)
-			caption("WASD / стрелки — ходьба и вождение\nМышь — обзор  •  Shift — бег\nE — двери, стойки и поручения\nF — сесть в машину или выйти\nV — вид  •  ЛКМ — импульс\nПробел — ручной тормоз / прыжок\nM — карта  •  I — сумка  •  Esc — пауза")
+			caption("WASD / стрелки — ходьба и вождение\nМышь — обзор  •  Shift — бег\nE — двери, стойки и поручения\nF — сесть в машину или выйти\nC — вид; V — удар  •  ЛКМ — импульс\nПробел — ручной тормоз / прыжок\nM — карта  •  I — сумка  •  Esc — пауза")
 			caption("На сенсорном экране тяните левый круг для движения и правую половину экрана для обзора. Дальнее отклонение джойстика включает бег.",16,MINT)
 			button("Назад",func(): show_page("pause" if game.playing else "main"))
 		"settings":
@@ -295,7 +295,7 @@ func _draw() -> void:
 func touch_actions() -> Array:
 	if game.vehicle:
 		return [[size-Vector2(48,48)*scale_ui,"Газ","gas"],[size-Vector2(124,48)*scale_ui,"Назад","reverse"],[size-Vector2(48,124)*scale_ui,"Тормоз","brake"],[size-Vector2(124,124)*scale_ui,"Выход","car"],[size-Vector2(200,48)*scale_ui,"Вид","view"],[Vector2(size.x-48*scale_ui,184*scale_ui),"☰","pause"],[Vector2(size.x-124*scale_ui,184*scale_ui),"GPS","map"]]
-	return [[size-Vector2(48,48)*scale_ui,"Действ.","use"],[size-Vector2(124,48)*scale_ui,"Авто","car"],[size-Vector2(48,124)*scale_ui,"Импульс","pulse"],[size-Vector2(124,124)*scale_ui,"Вид","view"],[Vector2(size.x-48*scale_ui,184*scale_ui),"☰","pause"],[Vector2(size.x-124*scale_ui,184*scale_ui),"GPS","map"],[size-Vector2(200,48)*scale_ui,"Прыжок" if not game.vehicle else "Тормоз","brake"]]
+	return [[size-Vector2(48,48)*scale_ui,"Действ.","use"],[size-Vector2(124,48)*scale_ui,"Авто","car"],[size-Vector2(48,124)*scale_ui,"Импульс","pulse"],[size-Vector2(124,124)*scale_ui,"Удар","fight"],[size-Vector2(200,124)*scale_ui,"Вид","view"],[Vector2(size.x-48*scale_ui,184*scale_ui),"☰","pause"],[Vector2(size.x-124*scale_ui,184*scale_ui),"GPS","map"],[size-Vector2(200,48)*scale_ui,"Прыжок" if not game.vehicle else "Тормоз","brake"]]
 
 var pedal_id := -1
 var pedal := 0.0
