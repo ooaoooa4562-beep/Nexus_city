@@ -121,6 +121,15 @@ func traffic(dt: float, obstacles: Array, slick: bool) -> void:
 	var yaw := atan2(-diff.x,-diff.z)
 	var turn := angle_difference(rotation.y,yaw)
 	var blocked := false
+	var forward := -global_transform.basis.z
+	var along_x := absf(forward.x)>absf(forward.z)
+	var crossing := Vector2i(roundi(position.x/Atlas.BLOCK),roundi(position.z/Atlas.BLOCK))
+	var center := Vector3(crossing.x*Atlas.BLOCK,position.y,crossing.y*Atlas.BLOCK)
+	var approach := center-position
+	var ahead := approach.dot(forward)
+	var lateral := absf(approach.dot(global_transform.basis.x))
+	if ahead>4.0 and ahead<maxf(9.0,absf(speed)*1.1+6.0) and lateral<7.0 and not Atlas.signal_allows(crossing,along_x):
+		blocked=true
 	for other in obstacles:
 		if not is_instance_valid(other) or other==self or not other.visible: continue
 		var local := to_local(other.global_position)
