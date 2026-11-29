@@ -292,7 +292,9 @@ func open_room(place: String) -> Vector3:
 	art.quad(Vector3(-7,4.24,-8),Vector3(-7,4.24,8),Vector3(7,4.24,8),Vector3(7,4.24,-8),Color("d1ccba"))
 	for z in [-4,0,4]:
 		art.box(Vector3(0,4.04,z),Vector3(4,.09,.27),Color("fff0c9"))
-	if place=="airport":
+	if place=="nightclub":
+		build_nightclub(art)
+	elif place=="airport":
 		for i in 4:
 			art.box(Vector3(-4.5+i*3.0,.55,1),Vector3(2.3,.15,.7),Color("506b80"))
 			art.box(Vector3(-4.5+i*3.0,.95,1.3),Vector3(2.3,.65,.15),Color("506b80"))
@@ -598,3 +600,39 @@ func metal_pole(parent: Node3D,p: Vector3,dimensions: Vector3) -> void:
 	body.add_to_group("spark_metal")
 	parent.add_child(body)
 	box_shape(body,Vector3.ZERO,dimensions)
+
+func build_nightclub(art: RefCounted) -> void:
+	var palette := [Color("7548b8"),Color("318bb9"),Color("cb548e")]
+	art.box(Vector3(0,.26,-5.8),Vector3(7,.5,2.6),Color("34304e"))
+	box_shape(room as StaticBody3D,Vector3(0,.26,-5.8),Vector3(7,.5,2.6))
+	for x in 6:
+		for z in 4:
+			art.box(Vector3(-2.5+x,.025,-1.7+z),Vector3(.94,.04,.94),palette[(x+z)%3])
+	for side in [-1,1]:
+		art.box(Vector3(side*5.7,.4,1),Vector3(1.4,.8,4),Color("513d69"))
+		box_shape(room as StaticBody3D,Vector3(side*5.7,.4,1),Vector3(1.4,.8,4))
+	sign_text(room,"NEXUS NIGHT CLUB",Vector3(0,3.2,-7.6),.035)
+	for i in 3:
+		var lamp := OmniLight3D.new()
+		lamp.position=Vector3(-4+i*4,3.4,-2)
+		lamp.light_color=palette[i]
+		lamp.omni_range=8
+		lamp.light_energy=1.1
+		room.add_child(lamp)
+		var pulse := lamp.create_tween().set_loops()
+		pulse.tween_property(lamp,"light_energy",.45,1.1+i*.3)
+		pulse.tween_property(lamp,"light_energy",1.25,1.1+i*.3)
+	for i in 6:
+		var dancer = preload("res://actors/person.gd").new()
+		room.add_child(dancer)
+		dancer.setup(1+i%2,Vector3(-2.4+(i%3)*2.4,.1,-1.3+floori(i/3.0)*2.0))
+		var dance := dancer.create_tween().set_loops()
+		dance.tween_property(dancer.rig,"rotation:z",.09,.42+i*.035)
+		dance.tween_property(dancer.rig,"rotation:z",-.09,.42+i*.035)
+		for j in dancer.limbs.size():
+			var limb: Node3D = dancer.limbs[j]
+			if not is_instance_valid(limb): continue
+			var step := limb.create_tween().set_loops()
+			var swing := .32 if j%2==0 else -.32
+			step.tween_property(limb,"rotation:x",swing,.42+i*.035)
+			step.tween_property(limb,"rotation:x",-swing,.42+i*.035)
