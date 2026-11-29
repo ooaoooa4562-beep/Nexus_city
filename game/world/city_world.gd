@@ -20,6 +20,8 @@ var climate_step := 0.0
 var room: Node3D
 var interior := ""
 var effects := true
+var aircraft: Array[Node3D] = []
+var flight_time := 0.0
 var signal_clock := 0.0
 var signal_materials: Array[StandardMaterial3D] = []
 
@@ -60,6 +62,7 @@ func _ready() -> void:
 		hills.crown(p,115+35*cos(i),50+42*sin(i*5),Color("918e97"))
 	hills.install(self,surfaces)
 	add_skyline()
+	create_aircraft()
 	configure_rain()
 	update_climate(0)
 
@@ -84,6 +87,7 @@ func configure_rain() -> void:
 
 func update_climate(dt: float) -> void:
 	update_signals(dt)
+	update_aircraft(dt)
 	hour = fmod(hour+dt/45.0,24.0)
 	climate_time += dt
 	if climate_time >= 100:
@@ -162,6 +166,10 @@ func make_block(id: Vector2i) -> Node3D:
 	for i in 7:
 		detail.box(Vector3(-4.5+i*1.5,.022,8.2),Vector3(.7,.015,2),Color("d5cdb9"))
 		detail.box(Vector3(8.2,.022,-4.5+i*1.5),Vector3(2,.015,.7),Color("d5cdb9"))
+	if id.x in [3,4,5] and id.y in [-7,-6]:
+		build_airport(block,detail,id)
+		detail.install(block,surfaces)
+		return block
 	var place := ""
 	for key in Atlas.PLACES:
 		if Atlas.PLACES[key][0] == id: place = key
@@ -489,3 +497,58 @@ func update_signals(dt: float) -> void:
 		mat.emission_enabled=lamp==active
 		mat.emission=tint
 		mat.emission_energy_multiplier=1.5
+
+func build_airport(block: Node3D, art: RefCounted, id: Vector2i) -> void:
+	art.box(Vector3(36,.15,36),Vector3(72,.1,72),Color("697477"))
+	art.box(Vector3(36,.22,26),Vector3(72,.04,24),Color("30383e"))
+	for i in 6:
+		art.box(Vector3(6+i*12,.25,26),Vector3(5,.025,.24),Color.WHITE)
+	for z in [15.0,37.0]:
+		art.box(Vector3(36,.25,z),Vector3(72,.025,.15),Color.WHITE)
+	if id==Vector2i(3,-6):
+		art.box(Vector3(36,4,55),Vector3(45,8,16),Color("9eafb5"))
+		box_shape(block,Vector3(36,4,55),Vector3(45,8,16))
+		art.box(Vector3(36,4,46.9),Vector3(42,4,.2),Color("426777"))
+		sign_text(block,"NEXUS AIRPORT",Vector3(36,7,46.7),.04)
+	if id==Vector2i(5,-6):
+		art.box(Vector3(55,8,55),Vector3(4,16,4),Color("c4c7bd"))
+		art.box(Vector3(55,16,55),Vector3(8,3,8),Color("426777"))
+		box_shape(block,Vector3(55,8,55),Vector3(4,16,4))
+
+func create_aircraft() -> void:
+	for i in 3:
+		var craft := Node3D.new()
+		add_child(craft)
+		var art := Batch.new()
+		if i==2:
+			art.ellipsoid(Vector3.ZERO,Vector3(1.5,1.5,3.1),Color("637b87"))
+			art.beam(Vector3(0,.2,1.2),Vector3(0,.6,4.5),.28,Color("637b87"))
+			art.box(Vector3(0,1.2,0),Vector3(.3,.6,.3),Color("30383e"))
+			var rotor := Node3D.new()
+			rotor.name="Rotor"
+			rotor.position.y=1.55
+			craft.add_child(rotor)
+			var blades := Batch.new()
+			blades.box(Vector3.ZERO,Vector3(8,.07,.22),Color("333b40"))
+			blades.box(Vector3.ZERO,Vector3(.22,.07,8),Color("333b40"))
+			blades.install(rotor,surfaces)
+		else:
+			art.ellipsoid(Vector3.ZERO,Vector3(1.5,1.5,7.5),Color("e3e7e5"))
+			art.box(Vector3(0,-.15,.3),Vector3(12,.19,2.1),Color("c4d0d5"))
+			art.box(Vector3(0,.1,5.2),Vector3(4,.15,1.5),Color("c4d0d5"))
+			art.box(Vector3(0,1.2,5.1),Vector3(.22,2.2,1.7),Color("557e98"))
+			for x in [-2.8,2.8]:
+				art.ellipsoid(Vector3(x,-.65,.2),Vector3(.8,.8,1.7),Color("687b84"))
+		art.install(craft,surfaces)
+		aircraft.append(craft)
+
+func update_aircraft(dt: float) -> void:
+	flight_time+=dt
+	for i in aircraft.size():
+		var craft := aircraft[i]
+		var angle := flight_time*(.12 if i==2 else .065)+i*TAU/3.0
+		var radius := 180.0 if i==2 else 420.0
+		craft.position=Vector3(270+cos(angle)*radius,65.0+i*22.0,-310+sin(angle)*radius)
+		craft.rotation.y=-angle
+		var rotor := craft.get_node_or_null("Rotor") as Node3D
+		if rotor: rotor.rotation.y+=dt*32.0
