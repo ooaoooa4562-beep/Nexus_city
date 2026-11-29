@@ -238,8 +238,9 @@ func near_door() -> String:
 	for id in Atlas.PLACES:
 		if p.distance_to(Atlas.door(id))<4.9: return id
 	for block in world.blocks.values():
-		for key in block.get_meta_list():
-			if str(key).begins_with("building:") and p.distance_to(block.get_meta(key))<3.2: return str(key)
+		var entrances: Dictionary = block.get_meta("building_entrances", {})
+		for key in entrances:
+			if p.distance_to(entrances[key])<3.2: return str(key)
 	return ""
 
 func near_car() -> Car:
