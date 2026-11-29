@@ -293,6 +293,8 @@ func _draw() -> void:
 			draw_string(face,pt+Vector2(-32,5)*scale_ui,control[1],HORIZONTAL_ALIGNMENT_CENTER,64*scale_ui,roundi(12*scale_ui))
 
 func touch_actions() -> Array:
+	if is_instance_valid(game.flying):
+		return [[size-Vector2(48,48)*scale_ui,"Вверх","flight_up"],[size-Vector2(124,48)*scale_ui,"Вниз","flight_down"],[size-Vector2(48,124)*scale_ui,"Выход","car"],[Vector2(size.x-48*scale_ui,184*scale_ui),"☰","pause"]]
 	if game.train_driving:
 		return [[size-Vector2(48,48)*scale_ui,"Тяга +","rail_up"],[size-Vector2(124,48)*scale_ui,"Тяга −","rail_down"],[size-Vector2(48,124)*scale_ui,"Тормоз","brake"],[size-Vector2(124,124)*scale_ui,"Реверс","rail_reverse"],[size-Vector2(200,48)*scale_ui,"Выход","car"],[Vector2(size.x-48*scale_ui,184*scale_ui),"☰","pause"]]
 	if game.vehicle:
