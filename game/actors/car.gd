@@ -97,6 +97,9 @@ func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) ->
 		var force := maxf(0,-desired.dot(n))
 		if absf(n.y)<.6 and force>3.2 and impact<=0:
 			hit = force
+			var collider := crash.get_collider() as Node
+			if collider and collider.is_in_group("spark_metal"):
+				metal_sparks(crash.get_position(),n)
 			hp = maxf(0,hp-maxf(0,force-4.5)*2.4)
 			var local_normal := global_transform.basis.inverse() * n
 			var severity := clampf((force-4.5)/35.0,0.0,0.55)
@@ -234,3 +237,26 @@ func add_cabin() -> void:
 	wheel.rotation.x=PI*.35
 	wheel.position=Vector3(-.38,.13,.36)
 	dashboard.add_child(wheel)
+
+func metal_sparks(point: Vector3,normal: Vector3) -> void:
+	var sparks := CPUParticles3D.new()
+	sparks.amount=22
+	sparks.lifetime=.38
+	sparks.one_shot=true
+	sparks.explosiveness=1.0
+	sparks.direction=normal+Vector3.UP*.6
+	sparks.spread=55.0
+	sparks.initial_velocity_min=2.0
+	sparks.initial_velocity_max=7.0
+	sparks.gravity=Vector3(0,-12,0)
+	var mesh := BoxMesh.new()
+	mesh.size=Vector3(.025,.025,.10)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color=Color("ffb447")
+	mesh.material=mat
+	sparks.mesh=mesh
+	get_tree().current_scene.add_child(sparks)
+	sparks.global_position=point
+	sparks.emitting=true
+	sparks.finished.connect(sparks.queue_free)
