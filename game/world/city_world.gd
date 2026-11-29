@@ -20,6 +20,8 @@ var climate_step := 0.0
 var room: Node3D
 var interior := ""
 var effects := true
+var signal_clock := 0.0
+var signal_materials: Array[StandardMaterial3D] = []
 
 func _ready() -> void:
 	surfaces.vertex_color_use_as_albedo = true
@@ -81,6 +83,7 @@ func configure_rain() -> void:
 	add_child(rain)
 
 func update_climate(dt: float) -> void:
+	update_signals(dt)
 	hour = fmod(hour+dt/45.0,24.0)
 	climate_time += dt
 	if climate_time >= 100:
@@ -139,6 +142,7 @@ func make_block(id: Vector2i) -> Node3D:
 	block.position = Vector3(id.x*Atlas.BLOCK,0,id.y*Atlas.BLOCK)
 	add_child(block)
 	var detail := Batch.new()
+	add_signals(block,id)
 	var walls := Batch.new()
 	var far := Batch.new()
 	var rng := RandomNumberGenerator.new()
@@ -445,3 +449,43 @@ func build_landscape(parent: Node3D, art: RefCounted, id: Vector2i, rng: RandomN
 
 func zone_edge(zone: String) -> float:
 	return 24.0 if zone in ["beach","wetland"] else 59.0
+
+func add_signals(block: Node3D,id: Vector2i) -> void:
+	var housing := Batch.new()
+	for axis in 2:
+		var base := Vector3(6.4,0,-6.4) if axis==0 else Vector3(-6.4,0,6.4)
+		housing.box(base+Vector3.UP*2.0,Vector3(.18,4.0,.18),Color("566168"))
+		housing.box(base+Vector3.UP*3.8,Vector3(.46,1.12,.46),Color("20272b"))
+		for lamp in 3:
+			var node := MeshInstance3D.new()
+			var mesh := SphereMesh.new()
+			mesh.radius=.14
+			mesh.height=.28
+			mesh.radial_segments=8
+			mesh.rings=4
+			node.mesh=mesh
+			node.position=base+Vector3.UP*(4.14-lamp*.34)+(Vector3(-.25,0,0) if axis==0 else Vector3(0,0,-.25))
+			var mat := StandardMaterial3D.new()
+			node.material_override=mat
+			node.set_meta("axis",axis)
+			node.set_meta("lamp",lamp)
+			node.add_to_group("traffic_lamps")
+			block.add_child(node)
+	housing.install(block,surfaces)
+
+func update_signals(dt: float) -> void:
+	signal_clock-=dt
+	if signal_clock>0: return
+	signal_clock=.2
+	for node in get_tree().get_nodes_in_group("traffic_lamps"):
+		if node.is_queued_for_deletion(): continue
+		var phase := Atlas.signal_phase(Atlas.cell(node.get_parent().position+Vector3(.1,0,.1)))
+		var axis := int(node.get_meta("axis"))
+		var lamp := int(node.get_meta("lamp"))
+		var active := 2 if phase==axis*3 else (1 if phase==axis*3+1 else 0)
+		var mat: StandardMaterial3D=node.material_override
+		var tint: Color=[Color("ff3428"),Color("ffb52c"),Color("32f075")][lamp]
+		mat.albedo_color=tint if lamp==active else tint.darkened(.86)
+		mat.emission_enabled=lamp==active
+		mat.emission=tint
+		mat.emission_energy_multiplier=1.5
