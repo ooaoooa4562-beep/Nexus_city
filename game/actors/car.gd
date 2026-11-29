@@ -38,7 +38,7 @@ func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 	rotation.y = yaw
 	kind = clampi(model, 0, NAMES.size() - 1)
 	autonomous = ai_driver
-	rig = MODELS[kind if kind<4 else 2].instantiate()
+	rig = MODELS[kind].instantiate() if kind<4 else custom_car()
 	add_child(rig)
 	Finish.dress(rig)
 	Finish.contact(self,1.04,2.19)
@@ -69,20 +69,8 @@ func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 	add_vehicle_details()
 	add_cabin()
 	if kind>=4:
-		var dimensions: Vector3 = [Vector3(1.1,1.55,1.28),Vector3(1.12,.72,1.12),Vector3(1.15,1.28,1.05),Vector3(1.1,1.48,1.18),Vector3(.9,.95,.78)][kind-4]
-		rig.scale=dimensions
-		shape.size*=dimensions
+		shape.size=Vector3(1.95,1.65 if kind in [4,7] else 1.15,4.7 if kind in [4,7] else 4.1)
 		col.position.y=shape.size.y*.5
-		if kind in [4,7]:
-			var shell := MeshInstance3D.new()
-			var roof := BoxMesh.new()
-			roof.size=Vector3(1.7,.65,2.8)
-			var paint := StandardMaterial3D.new()
-			paint.albedo_color=Color("d4dce2") if kind==4 else Color("b39b76")
-			roof.material=paint
-			shell.mesh=roof
-			shell.position=Vector3(0,1.1,.35)
-			rig.add_child(shell)
 
 func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) -> float:
 	impact = maxf(impact-dt,0)
@@ -289,3 +277,67 @@ func activate_boost() -> bool:
 	boost_left=2.0
 	boost_cooldown=8.0
 	return true
+
+func custom_part(parent: Node3D, p: Vector3, dimensions: Vector3, tint: Color) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size=dimensions
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color=tint
+	mesh.material=mat
+	part.mesh=mesh
+	part.position=p
+	parent.add_child(part)
+	return part
+
+func custom_car() -> Node3D:
+	var root := Node3D.new()
+	var body := Node3D.new()
+	body.name="Coachwork"
+	root.add_child(body)
+	var paint: Color=[Color("d9dce5"),Color("d94745"),Color("45634b"),Color("bd9c68"),Color("3988b5")][kind-4]
+	var glass := Color("294653")
+	var tall := kind in [4,7]
+	var length := 4.7 if tall else 4.1
+	custom_part(body,Vector3(0,.52,0),Vector3(1.8,.48,length),paint)
+	match kind:
+		4:
+			custom_part(body,Vector3(0,1.22,.15),Vector3(1.78,1.0,3.7),paint)
+			for side in [-1,1]:
+				for i in 3:
+					custom_part(body,Vector3(side*.9,1.35,-1.1+i*1.1),Vector3(.035,.5,.88),glass)
+		5:
+			custom_part(body,Vector3(0,.91,.15),Vector3(1.12,.38,1.45),glass)
+			for side in [-1,1]:
+				custom_part(body,Vector3(side*.76,.7,-.9),Vector3(.38,.25,2.1),paint)
+				custom_part(body,Vector3(side*.6,.8,1.65),Vector3(.45,.45,.6),Color("555e67"))
+			custom_part(body,Vector3(0,1.1,1.65),Vector3(1.9,.13,.5),paint)
+		6:
+			custom_part(body,Vector3(0,1.08,.25),Vector3(1.68,.75,2.6),paint)
+			custom_part(body,Vector3(0,1.5,.25),Vector3(1.6,.12,2.5),Color("313b39"))
+		7:
+			custom_part(body,Vector3(0,1.22,.65),Vector3(1.78,1.1,2.8),paint)
+			custom_part(body,Vector3(0,1.0,-1.25),Vector3(1.7,.7,1.15),glass)
+		8:
+			custom_part(body,Vector3(0,1.0,.3),Vector3(1.55,.62,1.9),paint)
+			custom_part(body,Vector3(0,.97,-.68),Vector3(1.4,.38,.08),glass)
+	if kind!=5:
+		custom_part(body,Vector3(0,1.23,-1.35 if tall else -.95),Vector3(1.55,.48,.07),glass)
+	for i in 4:
+		var wheel := Node3D.new()
+		wheel.name=["FrontL","FrontR","RearL","RearR"][i]
+		wheel.position=Vector3(-.94 if i%2==0 else .94,.37,-length*.32 if i<2 else length*.32)
+		root.add_child(wheel)
+		var tire := MeshInstance3D.new()
+		var cylinder := CylinderMesh.new()
+		cylinder.top_radius=.37
+		cylinder.bottom_radius=.37
+		cylinder.height=.26
+		cylinder.radial_segments=16
+		var rubber := StandardMaterial3D.new()
+		rubber.albedo_color=Color("22252a")
+		cylinder.material=rubber
+		tire.mesh=cylinder
+		tire.rotation.z=PI*.5
+		wheel.add_child(tire)
+	return root
