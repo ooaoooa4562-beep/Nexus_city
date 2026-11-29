@@ -452,6 +452,13 @@ func build_landscape(parent: Node3D, art: RefCounted, id: Vector2i, rng: RandomN
 		for i in 12:
 			art.box(Vector3(13+i*4,.19,36),Vector3(1.6,.12,43),Color("718a42"))
 		return
+	if zone == "beach":
+		for i in 3:
+			var spot := Vector3(16,.22,18+i*14)
+			art.box(spot,Vector3(2.2,.06,1.1),Color(["df7759","4d9fc4","f0d08b"][i]))
+			art.box(spot+Vector3(2,1.3,0),Vector3(.09,2.6,.09),Color("e8dfce"))
+			art.ellipsoid(spot+Vector3(2,2.6,0),Vector3(2.6,.45,2.6),Color(["e4a14d","5b9eb4","df7759"][i]))
+			box_shape(parent as StaticBody3D,spot+Vector3(2,1.3,0),Vector3(.12,2.6,.12))
 	if zone == "beach" or zone == "wetland":
 		var pond := Batch.new()
 		pond.box(Vector3(43,.19,40),Vector3(30,.05,38),Color.WHITE)
@@ -542,6 +549,10 @@ func create_aircraft() -> void:
 		var art := Batch.new()
 		if i==2 or i==4:
 			art.ellipsoid(Vector3.ZERO,Vector3(1.5,1.5,3.1),Color("637b87"))
+			art.ellipsoid(Vector3(0,.25,-.95),Vector3(1.35,.95,1.4),Color("263d4b"))
+			for side in [-1.0,1.0]:
+				art.beam(Vector3(side*.85,-.95,-1.3),Vector3(side*.85,-.95,1.6),.12,Color("343c42"))
+				art.beam(Vector3(side*.85,-.95,0),Vector3(side*.5,-.4,0),.10,Color("343c42"))
 			art.beam(Vector3(0,.2,1.2),Vector3(0,.6,4.5),.28,Color("637b87"))
 			art.box(Vector3(0,1.2,0),Vector3(.3,.6,.3),Color("30383e"))
 			var rotor := Node3D.new()
@@ -554,6 +565,10 @@ func create_aircraft() -> void:
 			blades.install(rotor,surfaces)
 		else:
 			art.ellipsoid(Vector3.ZERO,Vector3(1.5,1.5,7.5),Color("e3e7e5"))
+			art.ellipsoid(Vector3(0,.45,-2.8),Vector3(1.15,.5,.65),Color("263d4b"))
+			for side in [-1.0,1.0]:
+				for window in 7:
+					art.box(Vector3(side*.72,.23,-1.8+window*.53),Vector3(.05,.22,.30),Color("344f60"))
 			art.box(Vector3(0,-.15,.3),Vector3(12,.19,2.1),Color("c4d0d5"))
 			art.box(Vector3(0,.1,5.2),Vector3(4,.15,1.5),Color("c4d0d5"))
 			art.box(Vector3(0,1.2,5.1),Vector3(.22,2.2,1.7),Color("557e98"))
