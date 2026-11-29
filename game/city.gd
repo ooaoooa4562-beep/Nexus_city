@@ -659,7 +659,7 @@ func spawn_population() -> void:
 			for c in vehicles:
 				if c.position.distance_to(spawn_car)<8: clear=false
 			if clear and spawn_car.distance_to(p)>12:
-				add_car(3 if stars()>=2 and rng.randf()<float(stars())*.15 else rng.randi_range(0,2),spawn_car,-PI/2,true)
+				add_car(3 if stars()>=2 and rng.randf()<float(stars())*.15 else [0,1,2,4,5,6,7,8][rng.randi_range(0,7)],spawn_car,-PI/2,true)
 
 func respawn() -> void:
 	boarding_car=null
