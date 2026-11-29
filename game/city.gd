@@ -252,7 +252,8 @@ func near_person() -> Person:
 func talk(actor: Person) -> void:
 	var lines := ["Добрый день! Сегодня в порту тихо.","На побережье отличный вид на закат.","У мастерской можно починить машину.","Слышали новости по радио?"]
 	if actor.role==3: lines=["Добрый день. Соблюдайте правила движения.","Патруль следит за порядком."]
-	actor.wait_time=3.0
+	actor.wait_time=4.0
+	actor.talk_time=3.5
 	var heading:=player.position-actor.position
 	actor.rotation.y=atan2(-heading.x,-heading.z)
 	hud.toast(lines[dialogue_index % lines.size()],4.0)
