@@ -39,6 +39,8 @@ var first_person := false
 var manual_look := 0.0
 var brake_time := 0.0
 var gps := ""
+var dialogue_index := 0
+var pulse_upgrade := false
 var options := {"quality":0,"resolution":1,"shadows":0,"effects":1,"sound":1}
 var rng := RandomNumberGenerator.new()
 
@@ -117,6 +119,7 @@ func start_game(resume: bool) -> void:
 	story=Story.new()
 	story.restore(s.get("story",{}))
 	money=maxi(0,int(s.get("money",90)))
+	pulse_upgrade=bool(s.get("pulse_upgrade",false))
 	kits=maxi(0,int(s.get("kits",1)))
 	fuses=maxi(0,int(s.get("fuses",0)))
 	health=clampf(float(s.get("hp",100)),1,100)
@@ -174,7 +177,7 @@ func vec(p: Vector3) -> Array: return [p.x,p.y,p.z]
 
 func save_game() -> bool:
 	if not playing or not player or not last_car: return false
-	var data: Dictionary={"version":1,"money":money,"hp":health,"kits":kits,"fuses":fuses,"heat":heat,"first":first_person,"yaw":view_yaw,
+	var data: Dictionary={"version":1,"pulse_upgrade":pulse_upgrade,"money":money,"hp":health,"kits":kits,"fuses":fuses,"heat":heat,"first":first_person,"yaw":view_yaw,
 		"hour":world.hour,"weather":world.weather,"climate_time":world.climate_time,"story":story.data(),"gps":gps,"room":world.interior,"position":vec(outdoor_position()),
 		"driving":vehicle!=null,"car":{"kind":last_car.kind,"p":vec(last_car.position),"yaw":last_car.rotation.y,"hp":last_car.hp}}
 	save_time=0
@@ -234,6 +237,27 @@ func near_car() -> Car:
 			distance=d
 	return best
 
+func near_person() -> Person:
+	if vehicle or world.interior!="": return null
+	var best: Person=null
+	var distance:=3.2
+	for actor in people:
+		if actor.stagger>0 or actor.fright>0 or (actor.role==3 and stars()>0): continue
+		var d:=player.position.distance_to(actor.position)
+		if d<distance:
+			best=actor
+			distance=d
+	return best
+
+func talk(actor: Person) -> void:
+	var lines := ["Добрый день! Сегодня в порту тихо.","На побережье отличный вид на закат.","У мастерской можно починить машину.","Слышали новости по радио?"]
+	if actor.role==3: lines=["Добрый день. Соблюдайте правила движения.","Патруль следит за порядком."]
+	actor.wait_time=3.0
+	var heading:=player.position-actor.position
+	actor.rotation.y=atan2(-heading.x,-heading.z)
+	hud.toast(lines[dialogue_index % lines.size()],4.0)
+	dialogue_index+=1
+
 func prompt() -> String:
 	if not player: return ""
 	if world.interior!="":
@@ -246,6 +270,7 @@ func prompt() -> String:
 	if not vehicle:
 		var c:=near_car()
 		if c: return "F   •   За руль "+str(Car.NAMES[c.kind])
+		if near_person(): return "E   •   Поговорить"
 	return ""
 
 func _input(event: InputEvent) -> void:
@@ -374,7 +399,10 @@ func interact() -> void:
 			hud.show_page("counter")
 		return
 	var id:=near_door()
-	if id=="": return
+	if id=="":
+		var actor:=near_person()
+		if actor: talk(actor)
+		return
 	if not story.done() and story.task()[1]==id:
 		var mode: String=story.task()[0]
 		if mode in ["drive","timed"]:
@@ -418,6 +446,17 @@ func buy(item: String) -> void:
 	hud.toast("Покупка в сумке.")
 	if item=="fuse" and not story.done() and story.task()[0]=="buy": complete_task()
 	else: save_game()
+
+func buy_pulse_upgrade() -> void:
+	if world.interior!="armory" or pulse_upgrade: return
+	if money<120:
+		hud.toast("Недостаточно средств.")
+		return
+	money-=120
+	pulse_upgrade=true
+	sounds.cue("coin")
+	hud.toast("Игровой импульсный модуль улучшен.")
+	save_game()
 
 func repair() -> void:
 	if not last_car or last_car.position.distance_to(Atlas.door("garage"))>30: hud.toast("Припаркуйте машину в 30 метрах от мастерской.")
@@ -479,7 +518,7 @@ func update_goal() -> void:
 
 func pulse() -> void:
 	if vehicle or cooldown>0: return
-	cooldown=.65
+	cooldown=.45 if pulse_upgrade else .65
 	flash_left=.16
 	sounds.cue("pulse")
 	var p:=player.position+Vector3.UP
