@@ -69,6 +69,12 @@ jobs:
             keytool -genkeypair -keystore "$NEXUS_KEYSTORE" -storetype PKCS12 -storepass:env NEXUS_KEY_PASSWORD -keypass:env NEXUS_KEY_PASSWORD -alias nexus -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=NEXUS CITY CI'
           fi
           tools/export.sh
+          if [[ "$GITHUB_REF" == refs/tags/v* && -z "$RELEASE_KEY" ]]; then
+            template="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_release.apk"
+            zstd -qd -f --patch-from="$template" "release-inputs/$GITHUB_REF_NAME.apk.zst" -o build/NEXUS-CITY.apk
+            (cd build && sha256sum -c "../release-inputs/$GITHUB_REF_NAME.sha256")
+            python3 tools/check_budget.py --release build
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: nexus-city
@@ -109,12 +115,10 @@ jobs:
       - name: Publish tagged native builds and checksums
         env:
           GH_TOKEN: ${{ github.token }}
-          OFFLINE_SIGNED: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' }}
         run: |
           set -euo pipefail
-          if [[ "$OFFLINE_SIGNED" == true ]]; then
-            # The owner stages the release APK while the private key stays offline.
-            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern NEXUS-CITY.apk --dir dist --clobber
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
           fi
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$signer" verify --print-certs dist/NEXUS-CITY.apk > "$RUNNER_TEMP/nexus-cert.txt"
@@ -123,7 +127,5 @@ jobs:
           grep -F "name='city.nexus.harbor'" "$RUNNER_TEMP/nexus-package.txt" | grep -F "versionName='${GITHUB_REF_NAME#v}'"
           python3 tools/check_budget.py --release dist
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "NEXUS CITY $GITHUB_REF_NAME" --generate-notes
-          files=(dist/NEXUS-CITY.exe dist/SHA256SUMS.txt)
-          if [[ "$OFFLINE_SIGNED" != true ]]; then files+=(dist/NEXUS-CITY.apk); fi
-          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" dist/NEXUS-CITY.exe dist/NEXUS-CITY.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
