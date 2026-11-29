@@ -223,7 +223,9 @@ func make_block(id: Vector2i) -> Node3D:
 		else:
 			var address := Atlas.building_id(id,lot)
 			var entry := Vector3(x,0,z-d*.5-1.0)
-			block.set_meta(address,entry+block.position)
+			var entrances: Dictionary = block.get_meta("building_entrances", {})
+			entrances[address]=entry+block.position
+			block.set_meta("building_entrances",entrances)
 			detail.box(entry+Vector3(0,1.15,.91),Vector3(1.55,2.3,.16),Color("324e55"))
 		if not named and (h>22 or (lot==2 and id==Vector2i.ZERO)):
 			var peak := 7.0 + h*.16
