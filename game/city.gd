@@ -1,4 +1,5 @@
 extends Node3D
+const Flight = preload("res://actors/flight.gd")
 const Atlas = preload("res://world/atlas.gd")
 const World = preload("res://world/city_world.gd")
 const Car = preload("res://actors/car.gd")
@@ -8,6 +9,8 @@ const Store = preload("res://systems/store.gd")
 const Overlay = preload("res://ui/overlay.gd")
 const Sound = preload("res://systems/sound.gd")
 
+var flight := Flight.new()
+var flying: Node3D
 var world := World.new()
 var sounds := Sound.new()
 var hud := Overlay.new()
@@ -103,6 +106,8 @@ func cycle_option(key: String, count: int) -> void:
 func has_save() -> bool: return not Store.read_dict(Store.FILE).is_empty()
 
 func cleanup() -> void:
+	if is_instance_valid(flying): flying.remove_meta("piloted")
+	flying=null
 	if world.interior!="": world.close_room()
 	for c in vehicles: c.queue_free()
 	vehicles.clear()
@@ -197,6 +202,7 @@ func leave_to_menu() -> void:
 	hud.show_page("main")
 
 func outdoor_position() -> Vector3:
+	if is_instance_valid(flying): return flying.position
 	if world.interior!="": return Atlas.door(world.interior)
 	if vehicle: return vehicle.position
 	return player.position if player else Atlas.SPAWN
@@ -265,6 +271,8 @@ func talk(actor: Person) -> void:
 	dialogue_index+=1
 
 func prompt() -> String:
+	if is_instance_valid(flying): return "W/S — тяга • A/D — поворот • SPACE — вверх • E — вниз • F — выход"
+	if nearby_aircraft(): return "F • Пилотировать"
 	if not player: return ""
 	if world.interior!="":
 		var rel:=player.position-world.room.position
@@ -326,11 +334,14 @@ func command(action: String) -> void:
 			first_person=not first_person
 			camera_follow(1)
 		"brake":
-			if vehicle: brake_time=.65
+			if vehicle or is_instance_valid(flying): brake_time=.65
 			elif player.is_on_floor(): player.velocity.y=6.4
-		"use": interact()
+		"use":
+			if not is_instance_valid(flying): interact()
 		"car":
-			if vehicle: dismount()
+			if is_instance_valid(flying): leave_aircraft()
+			elif nearby_aircraft(): enter_aircraft(nearby_aircraft())
+			elif vehicle: dismount()
 			elif near_car(): board(near_car())
 		"pulse": pulse()
 
@@ -667,6 +678,15 @@ func _physics_process(dt: float) -> void:
 	var movement:=hud.stick
 	movement+=Vector2(int(key_down(KEY_D,KEY_RIGHT))-int(key_down(KEY_A,KEY_LEFT)),int(key_down(KEY_S,KEY_DOWN))-int(key_down(KEY_W,KEY_UP)))
 	movement=movement.limit_length(1)
+	if is_instance_valid(flying):
+		flight.step(flying,bool(flying.get_meta("helicopter",false)),movement,Input.is_physical_key_pressed(KEY_SPACE) or brake_time>0,Input.is_physical_key_pressed(KEY_E),dt)
+		brake_time=maxf(0.0,brake_time-dt)
+		world.stream(flying.position)
+		world.update_climate(dt)
+		camera.position=flying.position+flying.transform.basis*Vector3(0,5,15)
+		camera.look_at(flying.position)
+		hud.queue_redraw()
+		return
 	world.update_climate(dt)
 	world.stream(outdoor_position())
 	manual_look-=dt
@@ -745,3 +765,29 @@ func _physics_process(dt: float) -> void:
 
 func key_down(a: Key,b: Key) -> bool:
 	return Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b)
+
+func nearby_aircraft() -> Node3D:
+	if not player or vehicle or world.interior!="": return null
+	for craft in world.aircraft:
+		if craft.position.y<2.0 and craft.position.distance_to(player.position)<8.0: return craft
+	return null
+
+func enter_aircraft(craft: Node3D) -> void:
+	flying=craft
+	flight=Flight.new()
+	craft.set_meta("piloted",true)
+	player.hide()
+	player.collision_layer=0
+	player.collision_mask=0
+	hud.toast("Управление полётом: W/S, A/D, SPACE, E.")
+
+func leave_aircraft() -> void:
+	if not flight.grounded or absf(flight.speed)>3.0:
+		hud.toast("Сначала приземлитесь и остановитесь.")
+		return
+	player.position=flying.position+Vector3(4,.1,0)
+	player.show()
+	player.collision_layer=1
+	player.collision_mask=1
+	flying.remove_meta("piloted")
+	flying=null
