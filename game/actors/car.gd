@@ -3,6 +3,9 @@ const Finish = preload("res://actors/finish.gd")
 const Atlas = preload("res://world/atlas.gd")
 const MODELS = [preload("res://assets/caldera.glb"),preload("res://assets/taxi.glb"),preload("res://assets/estate.glb"),preload("res://assets/patrol.glb")]
 const NAMES := ["Caldera S","Lumen Taxi","Marée GT","Патруль 09"]
+const TOP_SPEED := [32.0, 25.0, 36.0, 31.0]
+const ACCELERATION := [9.4, 7.2, 11.0, 10.0]
+const ROAD_GRIP := [7.4, 6.8, 8.2, 7.8]
 var rig: Node3D
 var wheels: Array[Node3D] = []
 var speed := 0.0
@@ -23,7 +26,7 @@ var dashboard := MeshInstance3D.new()
 func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 	position = p
 	rotation.y = yaw
-	kind = model
+	kind = clampi(model, 0, MODELS.size() - 1)
 	autonomous = ai_driver
 	rig = MODELS[kind].instantiate()
 	add_child(rig)
@@ -55,16 +58,16 @@ func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 
 func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) -> float:
 	impact = maxf(impact-dt,0)
-	var cap := lerpf(10,30,hp/100.0)
+	var cap := lerpf(10.0, TOP_SPEED[kind], hp/100.0)
 	if hp<=0: throttle=0
-	var acceleration := 8.6 if throttle*speed>=0 else 18.0
+	var acceleration := ACCELERATION[kind] if throttle*speed>=0 else 18.0
 	speed = move_toward(speed,maxf(throttle,0)*cap+minf(throttle,0)*8,dt*(acceleration if absf(throttle)>.05 else 3.4))
 	if brake: speed = move_toward(speed,0,dt*22)
 	wheel_turn = move_toward(wheel_turn,-steer*.56,dt*2.8)
 	rotation.y += wheel_turn*clampf(speed/3.4,-2.9,2.9)*dt
 	var front := -transform.basis.z
 	var desired := front*speed
-	var grip := 3.7 if slick else 7.2
+	var grip: float = ROAD_GRIP[kind] * (0.52 if slick else 1.0)
 	if brake: grip*=.60
 	velocity.x = lerpf(velocity.x,desired.x,minf(1,grip*dt))
 	velocity.z = lerpf(velocity.z,desired.z,minf(1,grip*dt))
@@ -84,14 +87,20 @@ func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) ->
 			impact = .9
 			break
 	for i in wheels.size():
-		wheels[i].rotate_x(-speed*dt/.38)
+		if is_instance_valid(wheels[i]):
+			wheels[i].rotate_x(-speed*dt/.38)
 	rig.rotation.z = lerpf(rig.rotation.z,-steer*clampf(speed/160,-.07,.07),minf(1,dt*6))
-	body_skin.scale.z=1-.094*(1-hp/100.0)
-	body_skin.position.y=-.052*(1-hp/100.0)
+	if is_instance_valid(body_skin):
+		body_skin.scale.z=1-.094*(1-hp/100.0)
+		body_skin.position.y=-.052*(1-hp/100.0)
 	rig.rotation.x = lerpf(rig.rotation.x,.06 if hp<28 else 0.0,minf(1,dt*3))
 	return hit
 
 func traffic(dt: float, obstacles: Array, slick: bool) -> void:
+	if drive_line.is_empty():
+		tick(0.0, 0.0, true, dt, slick)
+		return
+	next = posmod(next, drive_line.size())
 	var dest := drive_line[next]
 	if Vector2(position.x-dest.x,position.z-dest.z).length()<5:
 		next=(next+1)%drive_line.size()
@@ -101,7 +110,7 @@ func traffic(dt: float, obstacles: Array, slick: bool) -> void:
 	var turn := angle_difference(rotation.y,yaw)
 	var blocked := false
 	for other in obstacles:
-		if other==self or not other.visible: continue
+		if not is_instance_valid(other) or other==self or not other.visible: continue
 		var local := to_local(other.global_position)
 		if local.z<0 and local.z>-(4.6+absf(speed)*.38) and absf(local.x)<1.7:
 			blocked=true
