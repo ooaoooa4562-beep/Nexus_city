@@ -285,7 +285,12 @@ func open_room(place: String) -> Vector3:
 	art.quad(Vector3(-7,4.24,-8),Vector3(-7,4.24,8),Vector3(7,4.24,8),Vector3(7,4.24,-8),Color("d1ccba"))
 	for z in [-4,0,4]:
 		art.box(Vector3(0,4.04,z),Vector3(4,.09,.27),Color("fff0c9"))
-	if place in ["radio","mast","archive","press"]:
+	if place=="airport":
+		for i in 4:
+			art.box(Vector3(-4.5+i*3.0,.55,1),Vector3(2.3,.15,.7),Color("506b80"))
+			art.box(Vector3(-4.5+i*3.0,.95,1.3),Vector3(2.3,.65,.15),Color("506b80"))
+		sign_text(room,"DEPARTURES / CHECK-IN",Vector3(0,3,-7.6),.025)
+	elif place in ["radio","mast","archive","press"]:
 		for x in [-2.3,0,2.3]:
 			art.box(Vector3(x,1.49,-4.2),Vector3(1.55,.14,.75),Color("374d53"))
 			art.box(Vector3(x,1.97,-4.53),Vector3(1.15,.76,.11),Color("36535a"))
@@ -510,17 +515,23 @@ func build_airport(block: Node3D, art: RefCounted, id: Vector2i) -> void:
 		box_shape(block,Vector3(36,4,55),Vector3(45,8,16))
 		art.box(Vector3(36,4,46.9),Vector3(42,4,.2),Color("426777"))
 		sign_text(block,"NEXUS AIRPORT",Vector3(36,7,46.7),.04)
+		art.box(Vector3(36,1.2,46.7),Vector3(3,2.4,.2),Color("243e48"))
 	if id==Vector2i(5,-6):
 		art.box(Vector3(55,8,55),Vector3(4,16,4),Color("c4c7bd"))
 		art.box(Vector3(55,16,55),Vector3(8,3,8),Color("426777"))
 		box_shape(block,Vector3(55,8,55),Vector3(4,16,4))
 
 func create_aircraft() -> void:
-	for i in 3:
+	for i in 5:
 		var craft := Node3D.new()
+		craft.set_meta("helicopter",i==2 or i==4)
+		if i>=3:
+			craft.set_meta("parked",true)
+			craft.position=Vector3(260+(i-3)*35,1.1,-410)
+			craft.rotation.y=-PI/2
 		add_child(craft)
 		var art := Batch.new()
-		if i==2:
+		if i==2 or i==4:
 			art.ellipsoid(Vector3.ZERO,Vector3(1.5,1.5,3.1),Color("637b87"))
 			art.beam(Vector3(0,.2,1.2),Vector3(0,.6,4.5),.28,Color("637b87"))
 			art.box(Vector3(0,1.2,0),Vector3(.3,.6,.3),Color("30383e"))
@@ -546,6 +557,10 @@ func update_aircraft(dt: float) -> void:
 	flight_time+=dt
 	for i in aircraft.size():
 		var craft := aircraft[i]
+		if craft.has_meta("piloted") or craft.has_meta("parked"):
+			var parked_rotor := craft.get_node_or_null("Rotor") as Node3D
+			if parked_rotor and craft.has_meta("piloted"): parked_rotor.rotation.y+=dt*32.0
+			continue
 		var angle := flight_time*(.12 if i==2 else .065)+i*TAU/3.0
 		var radius := 180.0 if i==2 else 420.0
 		craft.position=Vector3(270+cos(angle)*radius,65.0+i*22.0,-310+sin(angle)*radius)
