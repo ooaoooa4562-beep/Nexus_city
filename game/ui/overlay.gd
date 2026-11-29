@@ -160,6 +160,10 @@ func show_page(id: String) -> void:
 			if game.world.interior=="armory":
 				if game.pulse_upgrade: caption("Импульсный модуль установлен.")
 				else: button("Импульсный модуль   120 ₦",func(): game.buy_pulse_upgrade(); show_page("counter"))
+			if game.world.interior=="dealer":
+				for kind in [0,4,5,6,7,8]:
+					var price: int = [180,200,250,0,320,850,460,350,240][kind]
+					button("%s   %d ₦"%[game.last_car.NAMES[kind],price],func(): game.purchase_car(kind,price); show_page("counter"))
 			if game.world.interior=="garage":
 				button("Ремонт последней машины   65 ₦",func(): game.repair(); show_page("counter"))
 			for i in game.story.CONTRACTS.size():
