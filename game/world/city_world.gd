@@ -161,6 +161,10 @@ func make_block(id: Vector2i) -> Node3D:
 	var place := ""
 	for key in Atlas.PLACES:
 		if Atlas.PLACES[key][0] == id: place = key
+	if place.is_empty() and biome(id) != "urban" and not (id.x in [-5,-4] and id.y in [3,4]):
+		build_landscape(block, detail, id, rng)
+		detail.install(block,surfaces)
+		return block
 	if id.x in [-5,-4] and id.y in [3,4]:
 		build_harbor(block,detail,id)
 		detail.install(block,surfaces)
@@ -367,6 +371,11 @@ func add_skyline() -> void:
 				for z in 2:
 					var id:=Vector2i(cx*2+x,cz*2+z)
 					if id.x in [-5,-4] and id.y in [3,4]: continue
+					if biome(id) != "urban":
+						var named := false
+						for key in Atlas.PLACES:
+							if Atlas.PLACES[key][0] == id: named = true
+						if not named: continue
 					var r:=RandomNumberGenerator.new()
 					r.seed=(id.x+17)*7717+(id.y+22)*391
 					for lot in 4:
@@ -382,3 +391,41 @@ func add_skyline() -> void:
 				var mesh:=lod.install(parent,surfaces)
 				mesh.visibility_range_begin=203
 				mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func biome(id: Vector2i) -> String:
+	if id.x >= 5 and id.y >= 1: return "beach"
+	if id.x <= -6 and id.y >= 0: return "wetland"
+	if id.y <= -6: return "forest"
+	if id.y >= 6: return "farm"
+	return "urban"
+
+func build_landscape(parent: Node3D, art: RefCounted, id: Vector2i, rng: RandomNumberGenerator) -> void:
+	var zone := biome(id)
+	var tint := Color("738b51")
+	match zone:
+		"beach": tint = Color("dfc79b")
+		"wetland": tint = Color("596d49")
+		"forest": tint = Color("486b43")
+		"farm": tint = Color("9a8255")
+	art.box(Vector3(36,.13,36),Vector3(56,.06,56),tint)
+	if zone == "farm":
+		for i in 12:
+			art.box(Vector3(13+i*4,.19,36),Vector3(1.6,.12,43),Color("718a42"))
+		return
+	if zone == "beach" or zone == "wetland":
+		var pond := Batch.new()
+		pond.box(Vector3(43,.19,40),Vector3(30,.05,38),Color.WHITE)
+		pond.install(parent,water)
+	for i in (18 if zone == "forest" else 7):
+		var p := Vector3(rng.randf_range(13,zone_edge(zone)),.18,rng.randf_range(13,59))
+		var h := rng.randf_range(3.2,6.0)
+		art.box(p+Vector3.UP*h*.5,Vector3(.35,h,.35),Color("80684c"))
+		if zone == "beach":
+			for j in 5:
+				var a := TAU*j/5.0
+				art.beam(p+Vector3.UP*h,p+Vector3(cos(a)*2.4,h-.7,sin(a)*2.4),.38,Color("608c4b"))
+		else:
+			art.ellipsoid(p+Vector3.UP*h,Vector3(1.8,2.2,1.8),Color("527c49"))
+
+func zone_edge(zone: String) -> float:
+	return 24.0 if zone in ["beach","wetland"] else 59.0
