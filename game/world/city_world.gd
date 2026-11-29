@@ -54,9 +54,12 @@ func _ready() -> void:
 	sun.directional_shadow_max_distance = 70
 	var ground := StaticBody3D.new()
 	add_child(ground)
-	box_shape(ground,Vector3(0,-.4,0),Vector3(1170,.8,1170))
 	var floor_batch := Batch.new()
-	floor_batch.box(Vector3(0,-.43,0),Vector3(1170,.8,1170),Color("475256"))
+	for segment in [Vector2(-505,160),Vector2(109,952)]:
+		box_shape(ground,Vector3(segment.x,-.4,0),Vector3(segment.y,.8,1170))
+		floor_batch.box(Vector3(segment.x,-.43,0),Vector3(segment.y,.8,1170),Color("475256"))
+	box_shape(ground,Vector3(-396,-3.4,0),Vector3(58,.8,1170))
+	floor_batch.box(Vector3(-396,-3.43,0),Vector3(58,.8,1170),Color("465e65"))
 	floor_batch.install(self,surfaces)
 	var hills := Batch.new()
 	for i in 56:
@@ -651,10 +654,11 @@ func build_nightclub(art: RefCounted) -> void:
 
 func build_river_block(block: StaticBody3D,art: RefCounted,id: Vector2i) -> void:
 	var river := Batch.new()
-	river.box(Vector3(36,.12,36),Vector3(58,.06,72),Color.WHITE)
+	river.box(Vector3(36,-.65,36),Vector3(58,.06,72),Color.WHITE)
 	river.install(block,water)
 	for z in [0.0,72.0]:
 		art.box(Vector3(36,.16,z),Vector3(72,.30,13),Color("51595e"))
+		box_shape(block,Vector3(36,.16,z),Vector3(72,.30,13))
 		for side in [-1.0,1.0]:
 			art.box(Vector3(36,.8,z+side*6.4),Vector3(72,.75,.28),Color("a8b2b5"))
 			box_shape(block,Vector3(36,.8,z+side*6.4),Vector3(72,.75,.28))
@@ -663,7 +667,18 @@ func build_river_block(block: StaticBody3D,art: RefCounted,id: Vector2i) -> void
 func build_railway() -> void:
 	var points := [Vector3(-510,7,-510),Vector3(510,7,-510),Vector3(510,7,510),Vector3(18,7,510),Vector3(18,7,-18),Vector3(-18,7,-18),Vector3(-18,7,510),Vector3(-510,7,510),Vector3(-510,7,-510)]
 	var track := Batch.new()
-	for p in points: rail_path.add_point(p)
+	for i in range(points.size()-1):
+		var p: Vector3=points[i]
+		var prev: Vector3=points[posmod(i-1,points.size()-1)]
+		var following: Vector3=points[i+1]
+		var radius := minf(12.0,minf(p.distance_to(prev),p.distance_to(following))*.25)
+		var entry := p+(prev-p).normalized()*radius
+		var exit := p+(following-p).normalized()*radius
+		rail_path.add_point(entry,Vector3.ZERO,(p-entry)*.55)
+		rail_path.add_point(exit,(p-exit)*.55,Vector3.ZERO)
+	rail_path.add_point(rail_path.get_point_position(0))
+	rail_path.bake_interval=3.0
+	points.assign(rail_path.get_baked_points())
 	for i in range(points.size()-1):
 		var a: Vector3=points[i]
 		var b: Vector3=points[i+1]
@@ -675,6 +690,9 @@ func build_railway() -> void:
 		for j in range(1,int(a.distance_to(b)/24.0)):
 			var p := a+direction*j*24.0
 			track.box(p-Vector3.UP*3.6,Vector3(.8,6.8,.8),Color("8a8b86"))
+	for distance in range(0,int(rail_path.get_baked_length()),24):
+		var p := rail_path.sample_baked(float(distance))
+		track.box(p-Vector3.UP*3.6,Vector3(.8,6.8,.8),Color("8a8b86"))
 	track.install(self,surfaces)
 	rail_train=Node3D.new()
 	add_child(rail_train)
