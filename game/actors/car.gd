@@ -2,10 +2,10 @@ extends CharacterBody3D
 const Finish = preload("res://actors/finish.gd")
 const Atlas = preload("res://world/atlas.gd")
 const MODELS = [preload("res://assets/caldera.glb"),preload("res://assets/taxi.glb"),preload("res://assets/estate.glb"),preload("res://assets/patrol.glb")]
-const NAMES := ["Caldera S","Lumen Taxi","Marée GT","Патруль 09"]
-const TOP_SPEED := [32.0, 25.0, 36.0, 31.0]
-const ACCELERATION := [9.4, 7.2, 11.0, 10.0]
-const ROAD_GRIP := [7.4, 6.8, 8.2, 7.8]
+const NAMES := ["Caldera S","Lumen Taxi","Marée GT","Патруль 09","Nexus Minibus","Vortex Jet","Ridge SUV","Cargo Van","Sprint Compact"]
+const TOP_SPEED := [32.0,25.0,36.0,31.0,23.0,48.0,30.0,24.0,34.0]
+const ACCELERATION := [9.4,7.2,11.0,10.0,5.8,15.0,8.0,6.0,10.5]
+const ROAD_GRIP := [7.4,6.8,8.2,7.8,5.8,9.0,7.0,6.1,8.5]
 var crush := Vector3.ZERO
 var damage_yaw := 0.0
 var rig: Node3D
@@ -34,9 +34,9 @@ var dashboard := MeshInstance3D.new()
 func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 	position = p
 	rotation.y = yaw
-	kind = clampi(model, 0, MODELS.size() - 1)
+	kind = clampi(model, 0, NAMES.size() - 1)
 	autonomous = ai_driver
-	rig = MODELS[kind].instantiate()
+	rig = MODELS[kind if kind<4 else 2].instantiate()
 	add_child(rig)
 	Finish.dress(rig)
 	Finish.contact(self,1.04,2.19)
@@ -66,6 +66,21 @@ func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 	traffic_target=Atlas.cell(p)
 	add_vehicle_details()
 	add_cabin()
+	if kind>=4:
+		var dimensions: Vector3 = [Vector3(1.1,1.55,1.28),Vector3(1.12,.72,1.12),Vector3(1.15,1.28,1.05),Vector3(1.1,1.48,1.18),Vector3(.9,.95,.78)][kind-4]
+		rig.scale=dimensions
+		shape.size*=dimensions
+		col.position.y=shape.size.y*.5
+		if kind in [4,7]:
+			var shell := MeshInstance3D.new()
+			var roof := BoxMesh.new()
+			roof.size=Vector3(1.7,.65,2.8)
+			var paint := StandardMaterial3D.new()
+			paint.albedo_color=Color("d4dce2") if kind==4 else Color("b39b76")
+			roof.material=paint
+			shell.mesh=roof
+			shell.position=Vector3(0,1.1,.35)
+			rig.add_child(shell)
 
 func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) -> float:
 	impact = maxf(impact-dt,0)
