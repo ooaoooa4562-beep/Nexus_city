@@ -155,6 +155,9 @@ func show_page(id: String) -> void:
 			if game.world.interior=="shop":
 				button("Плавкая вставка   35 ₦",func(): game.buy("fuse"); show_page("counter"))
 				button("Аптечка   40 ₦",func(): game.buy("kit"); show_page("counter"))
+			if game.world.interior=="armory":
+				if game.pulse_upgrade: caption("Импульсный модуль установлен.")
+				else: button("Импульсный модуль   120 ₦",func(): game.buy_pulse_upgrade(); show_page("counter"))
 			if game.world.interior=="garage":
 				button("Ремонт последней машины   65 ₦",func(): game.repair(); show_page("counter"))
 			for i in game.story.CONTRACTS.size():
