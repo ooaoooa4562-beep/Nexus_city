@@ -21,6 +21,7 @@ var story := Story.new()
 var beacon := MeshInstance3D.new()
 var jammer: Node3D
 var playing := false
+var death_timer := 0.0
 var money := 90
 var health := 100.0
 var kits := 1
@@ -148,6 +149,7 @@ func start_game(resume: bool) -> void:
 		player.position=world.open_room(s.room)
 		view_yaw=0
 	playing=true
+	death_timer=0.0
 	save_time=0
 	injury_time=2
 	spawn_time=0
@@ -307,6 +309,7 @@ func look(delta: Vector2) -> void:
 	manual_look=1.6
 
 func command(action: String) -> void:
+	if death_timer>0.0: return
 	if action=="pause":
 		if not playing:
 			if hud.page!="main": hud.show_page("main")
@@ -655,6 +658,11 @@ func _physics_process(dt: float) -> void:
 			preview_time+=dt
 			preview_camera()
 		return
+	if death_timer>0.0:
+		death_timer=maxf(0.0,death_timer-dt)
+		hud.queue_redraw()
+		if death_timer<=0.0: respawn()
+		return
 	if not hud.page.is_empty(): return
 	var movement:=hud.stick
 	movement+=Vector2(int(key_down(KEY_D,KEY_RIGHT))-int(key_down(KEY_A,KEY_LEFT)),int(key_down(KEY_S,KEY_DOWN))-int(key_down(KEY_W,KEY_UP)))
@@ -713,7 +721,11 @@ func _physics_process(dt: float) -> void:
 	else:
 		if player.position.y < world.room.position.y-3: player.position=world.room.position+Vector3(0,1,4.5)
 	if heat>0 and not cops_close: heat=maxf(0,heat-dt*(1.6 if world.interior=="" else .85))
-	if health<=0: respawn()
+	if health<=0:
+		death_timer=3.5
+		sounds.loops(false,0,false)
+		hud.queue_redraw()
+		return
 	if not story.done() and story.task()[0]=="timed":
 		story.timer-=dt
 		if story.timer<=0:
