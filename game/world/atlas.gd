@@ -90,3 +90,11 @@ static func room_name(id: String) -> String:
 	if PLACES.has(id): return PLACES[id][1]
 	var p := id.split(":")
 	return ["Жилой дом","Кафе","Офис","Магазин"][posmod(int(p[1])+int(p[2])+int(p[3]),4)]
+
+static func signal_phase(cell_id: Vector2i) -> int:
+	var t := fmod(Time.get_ticks_msec()/1000.0 + posmod(cell_id.x*3+cell_id.y*5,12),28.0)
+	return 0 if t<11.0 else (1 if t<13.0 else (2 if t<14.0 else (3 if t<25.0 else (4 if t<27.0 else 5))))
+
+static func signal_allows(cell_id: Vector2i, along_x: bool) -> bool:
+	var phase := signal_phase(cell_id)
+	return phase==0 if along_x else phase==3
