@@ -22,6 +22,9 @@ var interior := ""
 var effects := true
 var aircraft: Array[Node3D] = []
 var flight_time := 0.0
+var rail_path := Curve3D.new()
+var rail_train: Node3D
+var rail_distance := 0.0
 var signal_clock := 0.0
 var signal_materials: Array[StandardMaterial3D] = []
 
@@ -63,6 +66,7 @@ func _ready() -> void:
 	hills.install(self,surfaces)
 	add_skyline()
 	create_aircraft()
+	build_railway()
 	configure_rain()
 	update_climate(0)
 
@@ -88,6 +92,7 @@ func configure_rain() -> void:
 func update_climate(dt: float) -> void:
 	update_signals(dt)
 	update_aircraft(dt)
+	update_train(dt)
 	hour = fmod(hour+dt/45.0,24.0)
 	climate_time += dt
 	if climate_time >= 100:
@@ -146,6 +151,9 @@ func make_block(id: Vector2i) -> Node3D:
 	block.position = Vector3(id.x*Atlas.BLOCK,0,id.y*Atlas.BLOCK)
 	add_child(block)
 	var detail := Batch.new()
+	if id.x== -6:
+		build_river_block(block,detail,id)
+		return block
 	add_signals(block,id)
 	var walls := Batch.new()
 	var far := Batch.new()
@@ -188,6 +196,10 @@ func make_block(id: Vector2i) -> Node3D:
 		var d := rng.randf_range(15,22)
 		var h := rng.randf_range(7,18)
 		if id.x>=0 and id.y<0: h += rng.randf_range(4,31)
+		if id.y>=2 and id.x>=0:
+			h=3.5+float(lot%2)*2.0
+			w*=.78
+			d*=.78
 		var named := not place.is_empty() and lot==0
 		if id==Vector2i(0,-1) and lot==2: h=48
 		if id==Vector2i(-1,0) and lot==3: h=32
@@ -636,3 +648,57 @@ func build_nightclub(art: RefCounted) -> void:
 			var swing := .32 if j%2==0 else -.32
 			step.tween_property(limb,"rotation:x",swing,.42+i*.035)
 			step.tween_property(limb,"rotation:x",-swing,.42+i*.035)
+
+func build_river_block(block: StaticBody3D,art: RefCounted,id: Vector2i) -> void:
+	var river := Batch.new()
+	river.box(Vector3(36,.12,36),Vector3(58,.06,72),Color.WHITE)
+	river.install(block,water)
+	for z in [0.0,72.0]:
+		art.box(Vector3(36,.16,z),Vector3(72,.30,13),Color("51595e"))
+		for side in [-1.0,1.0]:
+			art.box(Vector3(36,.8,z+side*6.4),Vector3(72,.75,.28),Color("a8b2b5"))
+			box_shape(block,Vector3(36,.8,z+side*6.4),Vector3(72,.75,.28))
+	art.install(block,surfaces)
+
+func build_railway() -> void:
+	var points := [Vector3(-510,7,-510),Vector3(510,7,-510),Vector3(510,7,510),Vector3(18,7,510),Vector3(18,7,-18),Vector3(-18,7,-18),Vector3(-18,7,510),Vector3(-510,7,510),Vector3(-510,7,-510)]
+	var track := Batch.new()
+	for p in points: rail_path.add_point(p)
+	for i in range(points.size()-1):
+		var a: Vector3=points[i]
+		var b: Vector3=points[i+1]
+		var direction := (b-a).normalized()
+		var side := direction.cross(Vector3.UP)
+		track.beam(a-Vector3.UP*.35,b-Vector3.UP*.35,2.8,Color("62666c"))
+		for offset in [-.72,.72]:
+			track.beam(a+side*offset,b+side*offset,.11,Color("b4bdc2"))
+		for j in range(1,int(a.distance_to(b)/24.0)):
+			var p := a+direction*j*24.0
+			track.box(p-Vector3.UP*3.6,Vector3(.8,6.8,.8),Color("8a8b86"))
+	track.install(self,surfaces)
+	rail_train=Node3D.new()
+	add_child(rail_train)
+	for i in 3:
+		var coach := Node3D.new()
+		rail_train.add_child(coach)
+		var art := Batch.new()
+		art.box(Vector3(0,.95,0),Vector3(2.5,1.9,8),Color("d4dedf"))
+		art.box(Vector3(0,1.65,0),Vector3(2.55,.28,8),Color("357b96"))
+		for side in [-1.0,1.0]:
+			for j in 5:
+				art.box(Vector3(side*1.26,1.25,-3+j*1.45),Vector3(.06,.65,1.05),Color("263e4d"))
+		art.install(coach,surfaces)
+	update_train(0.0)
+
+func update_train(dt: float) -> void:
+	if not is_instance_valid(rail_train): return
+	var length := rail_path.get_baked_length()
+	if length<=0: return
+	rail_distance=fposmod(rail_distance+dt*16.0,length)
+	for i in rail_train.get_child_count():
+		var coach := rail_train.get_child(i) as Node3D
+		var offset := fposmod(rail_distance-i*8.6,length)
+		var p := rail_path.sample_baked(offset)
+		var ahead := rail_path.sample_baked(fposmod(offset+1.0,length))
+		coach.position=p
+		if p.distance_squared_to(ahead)>.01: coach.look_at(ahead,Vector3.UP)
