@@ -27,6 +27,11 @@ var playing := false
 var death_timer := 0.0
 var money := 90
 var health := 100.0
+var fight_delay := 0.0
+var combo := 0
+var combo_time := 0.0
+var opponent: Person
+var retaliation := 0.0
 var kits := 1
 var fuses := 0
 var heat := 0.0
@@ -111,6 +116,10 @@ func cycle_option(key: String, count: int) -> void:
 func has_save() -> bool: return not Store.read_dict(Store.FILE).is_empty()
 
 func cleanup() -> void:
+	opponent=null
+	combo=0
+	fight_delay=0.0
+	combo_time=0.0
 	if is_instance_valid(flying): flying.remove_meta("piloted")
 	flying=null
 	if world.interior!="": world.close_room()
@@ -309,7 +318,8 @@ func _input(event: InputEvent) -> void:
 				match key:
 					KEY_E: command("use")
 					KEY_F: command("car")
-					KEY_V: command("view")
+					KEY_V: command("fight")
+					KEY_C: command("view")
 					KEY_SPACE: command("brake")
 			else: return
 		else: return
@@ -350,6 +360,7 @@ func command(action: String) -> void:
 			elif vehicle: dismount()
 			elif near_car(): begin_boarding(near_car())
 		"pulse": pulse()
+		"fight": fight()
 
 func board(c: Car, alarm:=true) -> void:
 	if alarm and c.autonomous:
@@ -729,6 +740,7 @@ func _physics_process(dt: float) -> void:
 		if dir.length()>.2 and foot_time<=0 and player.is_on_floor():
 			sounds.cue("step")
 			foot_time=.30 if run else .46
+	update_fight(dt)
 	var cops_close:=false
 	if world.interior=="":
 		spawn_time-=dt
@@ -852,3 +864,84 @@ func advance_boarding(dt: float) -> void:
 		heat=minf(100.0,heat+21.0)
 		board(c,false)
 		hud.toast("Угон замечен. Полиция предупреждена.")
+
+func fight() -> void:
+	if not is_instance_valid(player) or vehicle or is_instance_valid(flying) or world.interior!="" or fight_delay>0: return
+	var target: Person
+	var reach := 2.6
+	for actor in people:
+		if actor.stagger>1.0: continue
+		var d := player.position.distance_to(actor.position)
+		if d<reach:
+			target=actor
+			reach=d
+	if not is_instance_valid(target): return
+	combo=combo+1 if combo_time>0 else 1
+	combo_time=2.0
+	fight_delay=.42
+	var heading := target.position-player.position
+	heading.y=0
+	player.rotation.y=atan2(-heading.x,-heading.z)
+	var heavy := combo>=3
+	var arm: Node3D = player.limbs[combo%2]
+	if is_instance_valid(arm):
+		var punch := arm.create_tween()
+		punch.tween_property(arm,"rotation:x",-1.5,.10)
+		punch.tween_property(arm,"rotation:x",0.0,.23)
+	target.stagger=.25
+	opponent=target
+	retaliation=.65
+	sounds.cue("bump")
+	heat=minf(100,heat+3)
+	if heavy:
+		combo=0
+		fight_delay=1.0
+		if player.is_on_floor(): player.velocity.y=5.0
+		var flip := player.rig.create_tween()
+		flip.tween_property(player.rig,"rotation:x",TAU,.65)
+		flip.tween_property(player.rig,"rotation:x",0.0,0.0)
+		target.stagger=2.0
+		target.move_and_collide(heading.normalized()*1.6)
+		fight_aura(target.global_position+Vector3.UP)
+		hud.toast("SUPER COMBO!")
+	else:
+		hud.toast("COMBO %d / 3"%combo,1.0)
+
+func update_fight(dt: float) -> void:
+	fight_delay=maxf(0.0,fight_delay-dt)
+	combo_time=maxf(0.0,combo_time-dt)
+	if not is_instance_valid(opponent) or vehicle or world.interior!="": return
+	retaliation-=dt
+	if retaliation>0 or opponent.stagger>0: return
+	if opponent.position.distance_to(player.position)>3.5:
+		opponent=null
+		return
+	var heading := player.position-opponent.position
+	opponent.rotation.y=atan2(-heading.x,-heading.z)
+	if heading.length()<2.7:
+		health=maxf(0.0,health-7.0)
+		sounds.cue("bump")
+		var arm: Node3D = opponent.limbs[0]
+		if is_instance_valid(arm):
+			var punch := arm.create_tween()
+			punch.tween_property(arm,"rotation:x",-1.3,.12)
+			punch.tween_property(arm,"rotation:x",0.0,.25)
+	retaliation=1.1
+
+func fight_aura(point: Vector3) -> void:
+	var effect := MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius=.65
+	ring.outer_radius=.78
+	ring.rings=16
+	ring.ring_segments=8
+	effect.mesh=ring
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color=Color("69dfff")
+	effect.material_override=mat
+	add_child(effect)
+	effect.global_position=point
+	var wave := effect.create_tween()
+	wave.tween_property(effect,"scale",Vector3.ONE*3.5,.35)
+	wave.tween_callback(effect.queue_free)
