@@ -6,6 +6,8 @@ const NAMES := ["Caldera S","Lumen Taxi","Marée GT","Патруль 09","Nexus 
 const TOP_SPEED := [32.0,25.0,36.0,31.0,23.0,48.0,30.0,24.0,34.0]
 const ACCELERATION := [9.4,7.2,11.0,10.0,5.8,15.0,8.0,6.0,10.5]
 const ROAD_GRIP := [7.4,6.8,8.2,7.8,5.8,9.0,7.0,6.1,8.5]
+var boost_left := 0.0
+var boost_cooldown := 0.0
 var crush := Vector3.ZERO
 var damage_yaw := 0.0
 var rig: Node3D
@@ -84,15 +86,21 @@ func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 
 func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) -> float:
 	impact = maxf(impact-dt,0)
+	boost_left=maxf(0.0,boost_left-dt)
+	boost_cooldown=maxf(0.0,boost_cooldown-dt)
 	gear=clampi(1+floori(absf(speed)/7.0),1,5) if speed>=0 else -1
 	indicator=0 if absf(steer)<.18 else (1 if steer>0 else -1)
 	for i in signal_lamps.size():
 		var mat := signal_lamps[i].material_override as StandardMaterial3D
 		mat.emission_enabled=indicator==(-1 if i==0 else 1) and fmod(Time.get_ticks_msec()/1000.0,1.0)<.5
 	var cap := lerpf(10.0, TOP_SPEED[kind], hp/100.0)
+	if boost_left>0 and hp>0:
+		cap+=24.0
+		throttle=1.0
 	if hp<=0: throttle=0
 	var acceleration: float = ACCELERATION[kind] if throttle*speed>=0 else 18.0
 	speed = move_toward(speed,maxf(throttle,0)*cap+minf(throttle,0)*8,dt*(acceleration*(1.0-.09*maxi(gear-1,0)) if absf(throttle)>.05 else 3.4))
+	if boost_left>0 and hp>0: speed=move_toward(speed,cap,dt*35.0)
 	if brake: speed = move_toward(speed,0,dt*22)
 	wheel_turn = move_toward(wheel_turn,-steer*.56,dt*2.8)
 	rotation.y += wheel_turn*clampf(speed/3.4,-2.9,2.9)*dt
@@ -275,3 +283,9 @@ func metal_sparks(point: Vector3,normal: Vector3) -> void:
 	sparks.global_position=point
 	sparks.emitting=true
 	sparks.finished.connect(sparks.queue_free)
+
+func activate_boost() -> bool:
+	if kind!=5 or boost_cooldown>0 or hp<=0: return false
+	boost_left=2.0
+	boost_cooldown=8.0
+	return true
