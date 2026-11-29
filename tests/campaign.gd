@@ -189,6 +189,11 @@ func run() -> void:
 	game.sounds.loops(false,0,false)
 	for voice in game.sounds.voices: voice.stop()
 	game.queue_free()
-	await create_timer(0.4).timeout
 	await process_frame
+	# The audio mixer retires WAV playbacks on its own wall clock. Catch-up
+	# physics frames can exhaust a scene timer before the mixer runs on CI.
+	var drain_until := Time.get_ticks_msec()+600
+	while Time.get_ticks_msec()<drain_until:
+		OS.delay_msec(12)
+		await process_frame
 	quit(1 if failures>0 else 0)
