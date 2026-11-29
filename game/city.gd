@@ -367,6 +367,8 @@ func board(c: Car, alarm:=true) -> void:
 	hud.queue_redraw()
 
 func dismount() -> void:
+	hud.pedal=0.0
+	hud.pedal_id=-1
 	if absf(vehicle.speed)>5:
 		hud.toast("Снизьте скорость, чтобы выйти.",2)
 		return
@@ -708,7 +710,7 @@ func _physics_process(dt: float) -> void:
 	brake_time-=dt
 	flash_left=maxf(flash_left-dt,0)
 	if vehicle:
-		var hit:=vehicle.tick(-movement.y,movement.x,Input.is_physical_key_pressed(KEY_SPACE) or brake_time>0,dt,world.weather==2)
+		var hit:=vehicle.tick(hud.pedal if hud.touch else -movement.y,movement.x,Input.is_physical_key_pressed(KEY_SPACE) or brake_time>0,dt,world.weather==2)
 		if hit>4:
 			sounds.cue("bump")
 			health=maxf(0,health-maxf(0,hit-11)*1.2)
