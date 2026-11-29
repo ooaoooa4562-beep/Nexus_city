@@ -4,6 +4,10 @@ const Atlas = preload("res://world/atlas.gd")
 const SKINS = [preload("res://assets/courier.glb"),preload("res://assets/resident.glb"),preload("res://assets/worker.glb"),preload("res://assets/officer.glb")]
 var idle_phase := 0.0
 var head: Node3D
+var eyes: Array[Node3D] = []
+var mouth: Node3D
+var talk_time := 0.0
+var blink_clock := 0.0
 var rig: Node3D
 var limbs: Array[Node3D] = []
 var pace := 0.0
@@ -22,6 +26,7 @@ func setup(kind: int, p: Vector3) -> void:
 	add_child(rig)
 	Finish.dress(rig)
 	head = rig.find_child("Head",true,false)
+	build_face()
 	Finish.contact(self,.42,.34)
 	for key in ["ArmL","ArmR","LegL","LegR"]:
 		limbs.append(rig.find_child(key,true,false))
@@ -57,6 +62,7 @@ func walk(direction: Vector3, speed: float, dt: float, turn := true) -> void:
 			var swing: float = sin(pace)*minf(.70,moving*.16)*[1,-1,-1,1][i]
 			limbs[i].rotation.x = lerpf(limbs[i].rotation.x,swing,minf(1.0,dt*12.0))
 	idle_phase += dt
+	animate_face(dt)
 	rig.position.y = absf(cos(pace))*minf(.036,moving*.008) + sin(idle_phase*2.1)*.004
 	if is_instance_valid(head):
 		head.rotation.y = lerpf(head.rotation.y,sin(idle_phase*.8)*.16 if moving<.2 else 0.0,minf(1.0,dt*3.0))
@@ -94,3 +100,55 @@ func ai(target: Vector3, wanted: bool, dt: float) -> void:
 	var heading := dest-position
 	heading.y = 0
 	walk(heading.normalized(),speed,dt)
+
+# Small facial meshes keep the existing mobile-compatible character assets.
+func facial_part(parent: Node3D, p: Vector3, dimensions: Vector3, tint: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radial_segments = 12
+	mesh.rings = 6
+	mesh.radius = .5
+	mesh.height = 1.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	mat.roughness = .72
+	mesh.material = mat
+	node.mesh = mesh
+	node.position = p
+	node.scale = dimensions
+	parent.add_child(node)
+	return node
+
+func build_face() -> void:
+	var skin := Color(["bb795d","825646","dfb094","b98165"][role])
+	var face_root := Node3D.new()
+	rig.add_child(face_root)
+	for side in [-1.0,1.0]:
+		var eye := Node3D.new()
+		eye.position = Vector3(side*.055,1.565,-.126)
+		face_root.add_child(eye)
+		facial_part(eye,Vector3.ZERO,Vector3(.039,.021,.016),Color("dedbd4"))
+		facial_part(eye,Vector3(0,0,-.008),Vector3(.015,.017,.008),Color("59473a"))
+		facial_part(eye,Vector3(0,0,-.012),Vector3(.007,.010,.004),Color("202126"))
+		eyes.append(eye)
+		facial_part(face_root,Vector3(side*.055,1.591,-.126),Vector3(.044,.008,.013),Color("493631"))
+		facial_part(face_root,Vector3(side*.135,1.545,.005),Vector3(.037,.067,.039),skin)
+	facial_part(face_root,Vector3(0,1.531,-.129),Vector3(.033,.052,.042),skin)
+	mouth = facial_part(face_root,Vector3(0,1.493,-.125),Vector3(.052,.012,.015),skin.darkened(.48))
+	blink_clock = 2.0 + fmod(absf(position.x+position.z),3.0)
+
+func animate_face(dt: float) -> void:
+	blink_clock -= dt
+	if blink_clock < -.16:
+		blink_clock = 3.0 + sin(idle_phase)*.8
+	var blink := 1.0
+	if blink_clock < 0.0:
+		blink = maxf(.06,absf(blink_clock+.08)/.08)
+	for eye in eyes:
+		eye.scale.y = blink
+	talk_time = maxf(0.0,talk_time-dt)
+	if is_instance_valid(mouth):
+		var opening := .012
+		if talk_time>0.0:
+			opening += absf(sin(idle_phase*17.0)*cos(idle_phase*7.0))*.025
+		mouth.scale.y = lerpf(mouth.scale.y,opening,minf(1.0,dt*18.0))
