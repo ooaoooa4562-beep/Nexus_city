@@ -8,6 +8,8 @@
 
 ## Запуск
 
+[Скачать сборки NEXUS CITY через GitHub Releases](https://github.com/ooaoooa4562-beep/Nexus_city/releases/latest)
+
 | Платформа | Сборка | Как начать |
 | --- | --- | --- |
 | Windows 10/11 x64 | `NEXUS-CITY.exe` | Запустите EXE. Ресурсы встроены. Для графики нужен драйвер OpenGL 3.3 или новее. |
