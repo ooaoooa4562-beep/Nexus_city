@@ -19,6 +19,20 @@ const POINT := Vector2(30, 12)
 const DISTRICTS := ["Старый порт", "Медный квартал", "Северный эфир", "Соляные сады"]
 
 static func door(id: String) -> Vector3:
+	if not PLACES.has(id):
+		var parts := id.split(":")
+		var cell_id := Vector2i(int(parts[1]),int(parts[2]))
+		var lot := int(parts[3])
+		var rng := RandomNumberGenerator.new()
+		rng.seed = (cell_id.x+17)*7717+(cell_id.y+22)*391
+		var depth := 0.0
+		for i in range(lot+1):
+			rng.randf_range(15,21)
+			depth = rng.randf_range(15,22)
+			rng.randf_range(7,18)
+			if cell_id.x>=0 and cell_id.y<0: rng.randf_range(4,31)
+			rng.randi()
+		return Vector3(cell_id.x*BLOCK+24+(lot%2)*26,.12,cell_id.y*BLOCK+26+floori(lot/2.0)*24-depth*.5-1.0)
 	var a: Vector2i = PLACES[id][0]
 	return Vector3(a.x * BLOCK + POINT.x, 0.12, a.y * BLOCK + POINT.y)
 
@@ -60,3 +74,19 @@ static func route(start: Vector2, end: Vector2) -> PackedVector2Array:
 	points.append(b[0])
 	points.append(end)
 	return points
+
+static func building_id(cell_id: Vector2i, lot: int) -> String:
+	return "building:%d:%d:%d"%[cell_id.x,cell_id.y,lot]
+
+static func valid_room(id: String) -> bool:
+	if PLACES.has(id): return true
+	var p := id.split(":")
+	if p.size()!=4 or p[0]!="building": return false
+	for i in range(1,4):
+		if not p[i].is_valid_int(): return false
+	return int(p[1])>=-EDGE and int(p[1])<EDGE and int(p[2])>=-EDGE and int(p[2])<EDGE and int(p[3])>=0 and int(p[3])<4
+
+static func room_name(id: String) -> String:
+	if PLACES.has(id): return PLACES[id][1]
+	var p := id.split(":")
+	return ["Жилой дом","Кафе","Офис","Магазин"][posmod(int(p[1])+int(p[2])+int(p[3]),4)]
