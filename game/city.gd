@@ -1024,3 +1024,20 @@ func leave_train() -> void:
 	player.show()
 	player.collision_layer=1
 	player.collision_mask=1
+
+func purchase_car(kind: int, price: int) -> void:
+	if world.interior!="dealer" or kind<0 or kind>=Car.NAMES.size(): return
+	if money<price:
+		hud.toast("Недостаточно средств.")
+		return
+	var spot := Atlas.door("dealer")+Vector3(0,.1,-9)
+	for car in vehicles:
+		if car.position.distance_to(spot)<4.0:
+			hud.toast("Освободите площадку выдачи.")
+			return
+	money-=price
+	last_car=add_car(kind,spot,-PI/2)
+	last_car.claimed=true
+	sounds.cue("coin")
+	hud.toast("Автомобиль куплен. Заберите его у входа.")
+	save_game()
