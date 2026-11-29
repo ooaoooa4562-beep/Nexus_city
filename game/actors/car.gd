@@ -6,6 +6,8 @@ const NAMES := ["Caldera S","Lumen Taxi","Marée GT","Патруль 09"]
 const TOP_SPEED := [32.0, 25.0, 36.0, 31.0]
 const ACCELERATION := [9.4, 7.2, 11.0, 10.0]
 const ROAD_GRIP := [7.4, 6.8, 8.2, 7.8]
+var crush := Vector3.ZERO
+var damage_yaw := 0.0
 var rig: Node3D
 var wheels: Array[Node3D] = []
 var speed := 0.0
@@ -67,7 +69,7 @@ func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) ->
 	rotation.y += wheel_turn*clampf(speed/3.4,-2.9,2.9)*dt
 	var front := -transform.basis.z
 	var desired := front*speed
-	var grip: float = ROAD_GRIP[kind] * (0.52 if slick else 1.0)
+	var grip: float = ROAD_GRIP[kind] * (0.52 if slick else 1.0) * lerpf(.65,1.0,hp/100.0)
 	if brake: grip*=.60
 	velocity.x = lerpf(velocity.x,desired.x,minf(1,grip*dt))
 	velocity.z = lerpf(velocity.z,desired.z,minf(1,grip*dt))
@@ -82,6 +84,11 @@ func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) ->
 		if absf(n.y)<.6 and force>3.2 and impact<=0:
 			hit = force
 			hp = maxf(0,hp-maxf(0,force-4.5)*2.4)
+			var local_normal := global_transform.basis.inverse() * n
+			var severity := clampf((force-4.5)/35.0,0.0,0.55)
+			crush.x = clampf(crush.x + absf(local_normal.x)*severity,0.0,0.35)
+			crush.z = clampf(crush.z + absf(local_normal.z)*severity,0.0,0.42)
+			damage_yaw = clampf(damage_yaw + local_normal.x*severity*.18,-.12,.12)
 			speed *= -.20
 			velocity += n*2
 			impact = .9
@@ -90,8 +97,13 @@ func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) ->
 		if is_instance_valid(wheels[i]):
 			wheels[i].rotate_x(-speed*dt/.38)
 	rig.rotation.z = lerpf(rig.rotation.z,-steer*clampf(speed/160,-.07,.07),minf(1,dt*6))
+	if hp >= 99.9:
+		crush = Vector3.ZERO
+		damage_yaw = 0.0
 	if is_instance_valid(body_skin):
-		body_skin.scale.z=1-.094*(1-hp/100.0)
+		body_skin.scale.x = 1.0-crush.x
+		body_skin.scale.z = 1.0-maxf(crush.z,.094*(1-hp/100.0))
+		body_skin.rotation.y = damage_yaw
 		body_skin.position.y=-.052*(1-hp/100.0)
 	rig.rotation.x = lerpf(rig.rotation.x,.06 if hp<28 else 0.0,minf(1,dt*3))
 	return hit
