@@ -25,6 +25,10 @@ var flight_time := 0.0
 var rail_path := Curve3D.new()
 var rail_train: Node3D
 var rail_distance := 0.0
+var rail_manual := false
+var rail_speed := 16.0
+var rail_power := 0.0
+var rail_reverse := false
 var signal_clock := 0.0
 var signal_materials: Array[StandardMaterial3D] = []
 
@@ -712,7 +716,9 @@ func update_train(dt: float) -> void:
 	if not is_instance_valid(rail_train): return
 	var length := rail_path.get_baked_length()
 	if length<=0: return
-	rail_distance=fposmod(rail_distance+dt*16.0,length)
+	var target := 16.0 if not rail_manual else rail_power*24.0*(-1.0 if rail_reverse else 1.0)
+	rail_speed=move_toward(rail_speed,target,dt*(5.0 if rail_power==0.0 else 2.0))
+	rail_distance=fposmod(rail_distance+dt*rail_speed,length)
 	for i in rail_train.get_child_count():
 		var coach := rail_train.get_child(i) as Node3D
 		var offset := fposmod(rail_distance-i*8.6,length)
