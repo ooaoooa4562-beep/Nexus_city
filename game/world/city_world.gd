@@ -232,6 +232,7 @@ func make_block(id: Vector2i) -> Node3D:
 			var roof := Vector3(x,h+peak*.5,z)
 			walls.box(roof,Vector3(w*.62,peak,d*.7),tint,true)
 			far.box(roof,Vector3(w*.62,peak,d*.7),tint)
+			box_shape(block,roof,Vector3(w*.62,peak,d*.7))
 			detail.box(roof+Vector3.UP*peak*.5,Vector3(w*.65,.5,d*.73),accent)
 			for rib in [-1,0,1]:
 				detail.box(Vector3(x+rib*w*.3,h*.52,z-d*.5-.10),Vector3(.46,h*1.04,.30),tint.lightened(.25))
@@ -240,14 +241,18 @@ func make_block(id: Vector2i) -> Node3D:
 
 	for tree_pos in [Vector3(10,0,18),Vector3(62,0,52),Vector3(42,0,63)]:
 		detail.box(tree_pos+Vector3.UP*1.6,Vector3(.36,3.2,.36),Color("886f59"))
+		box_shape(block,tree_pos+Vector3.UP*1.6,Vector3(.36,3.2,.36))
 		detail.beam(tree_pos+Vector3.UP*1.6,tree_pos+Vector3(.9,3.45,.2),.22,Color("8f7358"))
 		detail.ellipsoid(tree_pos+Vector3(.75,3.55,.1),Vector3(1.65,1.65,1.5),Color("74a376"))
 		detail.ellipsoid(tree_pos+Vector3(-.65,3.75,0),Vector3(1.65,2,1.7),Color("629a7e"))
 		detail.ellipsoid(tree_pos+Vector3(.02,4.65,-.1),Vector3(1.5,1.46,1.4),Color("87ab7b"))
 	for seat in [Vector3(16,0,10.2),Vector3(57,0,61)]:
+		box_shape(block,seat+Vector3.UP*.45,Vector3(2.15,.9,.60))
 		detail.box(seat+Vector3.UP*.52,Vector3(2.15,.16,.60),Color("ac7754"))
 		detail.box(seat+Vector3(0,.90,.22),Vector3(2.15,.29,.13),Color("c48c62"))
 		for dx in [-.78,.78]: detail.box(seat+Vector3(dx,.29,0),Vector3(.16,.56,.44),Color("546567"))
+	box_shape(block,Vector3(34,.5,9.2),Vector3(.74,1.1,.74))
+	metal_pole(block,Vector3(9,2.9,9),Vector3(.22,5.8,.22))
 	detail.box(Vector3(34,.5,9.2),Vector3(.65,.96,.65),Color("628c83"))
 	detail.box(Vector3(34,1.06,9.2),Vector3(.74,.15,.74),Color("324f55"))
 	detail.box(Vector3(9,2.9,9),Vector3(.17,5.8,.17),Color("576568"))
@@ -455,6 +460,7 @@ func build_landscape(parent: Node3D, art: RefCounted, id: Vector2i, rng: RandomN
 		var p := Vector3(rng.randf_range(13,zone_edge(zone)),.18,rng.randf_range(13,59))
 		var h := rng.randf_range(3.2,6.0)
 		art.box(p+Vector3.UP*h*.5,Vector3(.35,h,.35),Color("80684c"))
+		box_shape(parent as StaticBody3D,p+Vector3.UP*h*.5,Vector3(.35,h,.35))
 		if zone == "beach":
 			for j in 5:
 				var a := TAU*j/5.0
@@ -469,6 +475,7 @@ func add_signals(block: Node3D,id: Vector2i) -> void:
 	var housing := Batch.new()
 	for axis in 2:
 		var base := Vector3(6.4,0,-6.4) if axis==0 else Vector3(-6.4,0,6.4)
+		metal_pole(block,base+Vector3.UP*2.0,Vector3(.22,4.0,.22))
 		housing.box(base+Vector3.UP*2.0,Vector3(.18,4.0,.18),Color("566168"))
 		housing.box(base+Vector3.UP*3.8,Vector3(.46,1.12,.46),Color("20272b"))
 		for lamp in 3:
@@ -569,3 +576,10 @@ func update_aircraft(dt: float) -> void:
 		craft.rotation.y=-angle
 		var rotor := craft.get_node_or_null("Rotor") as Node3D
 		if rotor: rotor.rotation.y+=dt*32.0
+
+func metal_pole(parent: Node3D,p: Vector3,dimensions: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.position=p
+	body.add_to_group("spark_metal")
+	parent.add_child(body)
+	box_shape(body,Vector3.ZERO,dimensions)
