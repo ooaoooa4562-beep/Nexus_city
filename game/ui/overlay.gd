@@ -151,7 +151,9 @@ func show_page(id: String) -> void:
 			if game.story.side>=0: caption("Заказ: "+str(game.story.CONTRACTS[game.story.side][0]))
 			button("В город",func(): show_page(""))
 		"counter":
-			caption(Atlas.PLACES[game.world.interior][1],26)
+			caption(Atlas.room_name(game.world.interior),26)
+			if not Atlas.PLACES.has(game.world.interior):
+				button("Осмотреть помещение",func(): toast("Вы осмотрели помещение."); show_page(""))
 			if game.world.interior=="shop":
 				button("Плавкая вставка   35 ₦",func(): game.buy("fuse"); show_page("counter"))
 				button("Аптечка   40 ₦",func(): game.buy("kit"); show_page("counter"))
