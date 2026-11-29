@@ -37,7 +37,7 @@ if args.release:
     with zipfile.ZipFile(files[1]) as apk:
         names = set(apk.namelist())
         required = {"AndroidManifest.xml","classes.dex","assets/project.binary",
-                    "lib/arm64-v8a/libgodot_android.so","lib/armeabi-v7a/libgodot_android.so"}
+                    "lib/arm64-v8a/libgodot_android.so","lib/armeabi-v7a/libgodot_android.so","lib/x86_64/libgodot_android.so"}
         if required-names: raise SystemExit(f"Missing APK entries: {sorted(required-names)}")
         bad = apk.testzip()
         if bad: raise SystemExit(f"Corrupt APK entry: {bad}")

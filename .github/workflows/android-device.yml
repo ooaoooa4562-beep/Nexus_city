@@ -5,33 +5,57 @@ on:
       tag:
         description: Published release tag
         required: true
-        default: v0.1.0
+        default: v0.1.1
   push:
     branches: [main]
     paths:
       - '.github/workflows/android-device.yml'
       - 'tools/test_android.sh'
+      - 'release-inputs/*.apk.zst'
 permissions:
   contents: read
 jobs:
   play:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    env:
+      TEST_ABI: ${{ matrix.abi }}
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch the published file
+      - name: Read the matching official template cache
+        if: github.event_name == 'push'
+        id: godot
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/bin/godot
+            ~/.local/share/godot/export_templates
+          key: nexus-linux-4.7.2-templates-1
+      - name: Prepare the exact signed APK
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || 'v0.1.0' }}
+          PUBLISHED_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           mkdir -p device-test
-          for attempt in {1..24}; do
-            if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern NEXUS-CITY.apk --pattern SHA256SUMS.txt --dir device-test --clobber; then break; fi
-            sleep 10
-          done
-          cd device-test
-          grep '  NEXUS-CITY.apk$' SHA256SUMS.txt | sha256sum -c -
+          if [[ -n "$PUBLISHED_TAG" ]]; then
+            gh release download "$PUBLISHED_TAG" --repo "$GITHUB_REPOSITORY" --pattern NEXUS-CITY.apk --pattern SHA256SUMS.txt --dir device-test
+            (cd device-test && grep '  NEXUS-CITY.apk$' SHA256SUMS.txt | sha256sum -c -)
+          else
+            version=$(awk -F'"' '/^version\/name=/{print $2}' game/export_presets.cfg)
+            template="$HOME/.local/share/godot/export_templates/4.7.2.stable/android_release.apk"
+            if [[ ! -f "$template" ]]; then
+              curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz -o templates.tpz
+              mkdir -p "$(dirname "$template")"
+              unzip -p templates.tpz templates/android_release.apk > "$template"
+            fi
+            zstd -qd --patch-from="$template" "release-inputs/v$version.apk.zst" -o device-test/NEXUS-CITY.apk
+            (cd device-test && sha256sum -c "../release-inputs/v$version.sha256")
+          fi
       - name: Configure hardware acceleration
         run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - name: Install and open the release on Android 11
@@ -47,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-device-check
+          name: android-device-check-${{ matrix.abi }}
           path: |
             device-test/*.png
             device-test/*.log

@@ -106,7 +106,7 @@ func show_page(id: String) -> void:
 			if not OS.has_feature("mobile"): button("Выйти",func(): get_tree().quit())
 		"credits":
 			caption("NEXUS CITY",36)
-			caption("Частота прилива   /   0.1.0",19,ORANGE)
+			caption("Частота прилива   /   "+str(ProjectSettings.get_setting("application/config/version")),19,ORANGE)
 			caption("Город, сюжет, модели, текстура фасадов и звук созданы для этой игры.")
 			button("Вернуться",func(): show_page("main"))
 			caption("Godot Engine",22,MINT)

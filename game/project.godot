@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="NEXUS CITY"
-config/version="0.1.0"
+config/version="0.1.1"
 run/main_scene="res://city.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://assets/nexus.svg"
@@ -16,6 +16,9 @@ window/stretch/aspect="expand"
 window/handheld/orientation=0
 
 [rendering]
+limits/opengl/max_lights_per_object.android=2
+limits/opengl/max_renderable_lights.android=8
+shading/overrides/force_vertex_shading.android=true
 textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
