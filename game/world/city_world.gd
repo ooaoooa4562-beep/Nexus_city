@@ -65,13 +65,8 @@ func _ready() -> void:
 	box_shape(ground,Vector3(-396,-3.4,0),Vector3(58,.8,1170))
 	floor_batch.box(Vector3(-396,-3.43,0),Vector3(58,.8,1170),Color("465e65"))
 	floor_batch.install(self,surfaces)
-	var hills := Batch.new()
-	for i in 56:
-		var a := TAU*i/56.0
-		var p := Vector3(cos(a),0,sin(a))*(735+50*sin(i*17))
-		hills.crown(p,115+35*cos(i),50+42*sin(i*5),Color("918e97"))
-	hills.install(self,surfaces)
 	add_skyline()
+	build_coast()
 	create_aircraft()
 	build_railway()
 	configure_rain()
@@ -161,6 +156,10 @@ func make_block(id: Vector2i) -> Node3D:
 	if id.x== -6:
 		build_river_block(block,detail,id)
 		return block
+	if biome(id)=="beach": return block
+	if id in [Vector2i(2,2),Vector2i(3,2),Vector2i(-2,3)]:
+		build_green_space(block,detail,id)
+		return block
 	add_signals(block,id)
 	var walls := Batch.new()
 	var far := Batch.new()
@@ -202,8 +201,11 @@ func make_block(id: Vector2i) -> Node3D:
 		var w := rng.randf_range(15,21)
 		var d := rng.randf_range(15,22)
 		var h := rng.randf_range(7,18)
-		if id.x>=0 and id.y<0: h += rng.randf_range(4,31)
-		if id.y>=2 and id.x>=0:
+		if id.x>=0 and id.y<0:
+			var extra := rng.randf_range(4,31)
+			if id.x<=2 and id.y>=-3: h+=extra
+			else: h*=.65
+		if id.y>=1 or id.x<0:
 			h=3.5+float(lot%2)*2.0
 			w*=.78
 			d*=.78
@@ -431,6 +433,7 @@ func add_skyline() -> void:
 			for x in 2:
 				for z in 2:
 					var id:=Vector2i(cx*2+x,cz*2+z)
+					if id.x==-6 or id in [Vector2i(2,2),Vector2i(3,2),Vector2i(-2,3)]: continue
 					if id.x in [-5,-4] and id.y in [3,4]: continue
 					if biome(id) != "urban":
 						var named := false
@@ -443,7 +446,11 @@ func add_skyline() -> void:
 						var w:=r.randf_range(15,21)
 						var d:=r.randf_range(15,22)
 						var h:=r.randf_range(7,18)
-						if id.x>=0 and id.y<0: h+=r.randf_range(4,31)
+						if id.x>=0 and id.y<0:
+							var extra := r.randf_range(4,31)
+							if id.x<=2 and id.y>=-3: h+=extra
+							else: h*=.65
+						if id.y>=1 or id.x<0: h=3.5+float(lot%2)*2.0
 						var tint:=Color(WALL_TINT[r.randi()%WALL_TINT.size()])
 						var px: float=24+(lot%2)*26+x*72
 						var pz: float=26+(lot/2)*24+z*72
@@ -726,3 +733,36 @@ func update_train(dt: float) -> void:
 		var ahead := rail_path.sample_baked(fposmod(offset+1.0,length))
 		coach.position=p
 		if p.distance_squared_to(ahead)>.01: coach.look_at(ahead,Vector3.UP)
+
+func build_coast() -> void:
+	var sand := Batch.new()
+	sand.box(Vector3(468,.08,324),Vector3(216,.16,504),Color("e3ca98"))
+	sand.box(Vector3(370,.18,324),Vector3(6,.2,504),Color("c6b69a"))
+	for i in 20:
+		var p := Vector3(405+float(i%3)*22,.18,90+i*23)
+		sand.box(p,Vector3(2.4,.08,1.3),Color(["d67858","589db2","e9e2c7"][i%3]))
+		sand.beam(p+Vector3(3,0,0),p+Vector3(3,2.5,0),.10,Color("e5ddd0"))
+		sand.ellipsoid(p+Vector3(3,2.5,0),Vector3(2.5,.45,2.5),Color("d89b55"))
+	sand.install(self,surfaces)
+	var sea := Batch.new()
+	sea.box(Vector3(630,.10,324),Vector3(108,.08,504),Color.WHITE)
+	sea.install(self,water)
+
+func build_green_space(block: StaticBody3D,art: RefCounted,id: Vector2i) -> void:
+	var cemetery := id==Vector2i(-2,3)
+	art.box(Vector3(36,.08,36),Vector3(68,.16,68),Color("6d9059"))
+	art.box(Vector3(36,.18,36),Vector3(5,.08,64),Color("c3b9a4"))
+	art.box(Vector3(36,.18,36),Vector3(64,.08,5),Color("c3b9a4"))
+	for i in 12:
+		var p := Vector3(10+float(i%6)*10,0,12+float(i/6)*42)
+		art.box(p+Vector3.UP*1.6,Vector3(.45,3.2,.45),Color("79624d"))
+		box_shape(block,p+Vector3.UP*1.6,Vector3(.45,3.2,.45))
+		art.ellipsoid(p+Vector3.UP*4,Vector3(2.4,2.8,2.4),Color("54804e"))
+	if cemetery:
+		for i in 24:
+			var p := Vector3(12+float(i%6)*8,.45,18+floori(i/6.0)*10)
+			art.box(p,Vector3(1.2,.9,.35),Color("a2a5a2"))
+			box_shape(block,p,Vector3(1.2,.9,.35))
+	else:
+		art.ellipsoid(Vector3(48,.3,48),Vector3(5,.4,5),Color("80b5c7"))
+	art.install(block,surfaces)
