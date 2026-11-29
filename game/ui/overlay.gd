@@ -276,7 +276,7 @@ func _draw() -> void:
 		plate(Rect2((size.x-ww)/2,size.y*.715,ww,36))
 		lettering(Vector2((size.x-ww)/2+14,size.y*.715+24),hint,17)
 	if game.vehicle:
-		lettering(Vector2(size.x-250,118),"%d км/ч   •   кузов %d%%"%[roundi(absf(game.vehicle.speed)*3.6),roundi(game.vehicle.hp)],18)
+		lettering(Vector2(size.x-250,146),"%d км/ч • %s • %d%%"%[roundi(absf(game.vehicle.speed)*3.6),"R" if game.vehicle.gear<0 else str(game.vehicle.gear),roundi(game.vehicle.hp)],18)
 	draw_circle(size*.5,2,Color(.85,1,.9,.8))
 	if game.flash_left>0:
 		var strength: float=game.flash_left/.16
@@ -293,7 +293,12 @@ func _draw() -> void:
 			draw_string(face,pt+Vector2(-32,5)*scale_ui,control[1],HORIZONTAL_ALIGNMENT_CENTER,64*scale_ui,roundi(12*scale_ui))
 
 func touch_actions() -> Array:
+	if game.vehicle:
+		return [[size-Vector2(48,48)*scale_ui,"Газ","gas"],[size-Vector2(124,48)*scale_ui,"Назад","reverse"],[size-Vector2(48,124)*scale_ui,"Тормоз","brake"],[size-Vector2(124,124)*scale_ui,"Выход","car"],[size-Vector2(200,48)*scale_ui,"Вид","view"],[Vector2(size.x-48*scale_ui,184*scale_ui),"☰","pause"],[Vector2(size.x-124*scale_ui,184*scale_ui),"GPS","map"]]
 	return [[size-Vector2(48,48)*scale_ui,"Действ.","use"],[size-Vector2(124,48)*scale_ui,"Авто","car"],[size-Vector2(48,124)*scale_ui,"Импульс","pulse"],[size-Vector2(124,124)*scale_ui,"Вид","view"],[Vector2(size.x-48*scale_ui,184*scale_ui),"☰","pause"],[Vector2(size.x-124*scale_ui,184*scale_ui),"GPS","map"],[size-Vector2(200,48)*scale_ui,"Прыжок" if not game.vehicle else "Тормоз","brake"]]
+
+var pedal_id := -1
+var pedal := 0.0
 
 func handle_touch(event: InputEvent) -> bool:
 	if not page.is_empty() or not touch: return false
@@ -305,10 +310,17 @@ func handle_touch(event: InputEvent) -> bool:
 			else:
 				for c in touch_actions():
 					if event.position.distance_to(c[0])<34*scale_ui:
-						game.command(c[2])
+						if c[2] in ["gas","reverse"]:
+							if pedal_id==-1:
+								pedal_id=event.index
+								pedal=1.0 if c[2]=="gas" else -1.0
+						else: game.command(c[2])
 						return true
 				if look_id==-1: look_id=event.index
 		else:
+			if event.index==pedal_id:
+				pedal_id=-1
+				pedal=0.0
 			if event.index==stick_id:
 				stick_id=-1
 				stick=Vector2.ZERO
