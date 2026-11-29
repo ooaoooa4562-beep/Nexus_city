@@ -6,6 +6,8 @@ var idle_phase := 0.0
 var head: Node3D
 var eyes: Array[Node3D] = []
 var mouth: Node3D
+var brows: Array[Node3D] = []
+var expression := 0.0
 var talk_time := 0.0
 var blink_clock := 0.0
 var rig: Node3D
@@ -23,6 +25,9 @@ func setup(kind: int, p: Vector3) -> void:
 	role = clampi(kind,0,SKINS.size()-1)
 	position = p
 	rig = SKINS[role].instantiate()
+	var variation := fmod(absf(p.x*1.73+p.z*.91),1.0)
+	if role!=0:
+		rig.scale=Vector3(.94+variation*.12,.95+variation*.10,.94+variation*.12)
 	add_child(rig)
 	Finish.dress(rig)
 	head = rig.find_child("Head",true,false)
@@ -131,9 +136,14 @@ func build_face() -> void:
 		facial_part(eye,Vector3(0,0,-.008),Vector3(.015,.017,.008),Color("59473a"))
 		facial_part(eye,Vector3(0,0,-.012),Vector3(.007,.010,.004),Color("202126"))
 		eyes.append(eye)
-		facial_part(face_root,Vector3(side*.055,1.591,-.126),Vector3(.044,.008,.013),Color("493631"))
+		brows.append(facial_part(face_root,Vector3(side*.055,1.591,-.126),Vector3(.044,.008,.013),Color("493631")))
 		facial_part(face_root,Vector3(side*.135,1.545,.005),Vector3(.037,.067,.039),skin)
-	facial_part(face_root,Vector3(0,1.531,-.129),Vector3(.033,.052,.042),skin)
+	facial_part(face_root,Vector3(0,1.537,-.132),Vector3(.027,.058,.038),skin)
+	facial_part(face_root,Vector3(0,1.516,-.151),Vector3(.035,.022,.027),skin)
+	for side in [-1.0,1.0]:
+		facial_part(face_root,Vector3(side*.022,1.516,-.137),Vector3(.019,.018,.023),skin)
+		facial_part(face_root,Vector3(side*.085,1.532,-.106),Vector3(.065,.045,.035),skin)
+		facial_part(face_root,Vector3(side*.135,1.545,-.012),Vector3(.016,.035,.017),skin.darkened(.22))
 	mouth = facial_part(face_root,Vector3(0,1.493,-.125),Vector3(.052,.012,.015),skin.darkened(.48))
 	blink_clock = 2.0 + fmod(absf(position.x+position.z),3.0)
 
@@ -147,8 +157,15 @@ func animate_face(dt: float) -> void:
 	for eye in eyes:
 		eye.scale.y = blink
 	talk_time = maxf(0.0,talk_time-dt)
+	var target_expression := 1.0 if fright>0.0 else (-1.0 if stagger>0.0 else (.35 if talk_time>0.0 else 0.0))
+	expression = lerpf(expression,target_expression,minf(1.0,dt*6.0))
+	for i in brows.size():
+		brows[i].position.y = 1.591+expression*.012
+		brows[i].rotation.z = expression*.24*(1.0 if i==0 else -1.0)
+	for eye in eyes:
+		eye.scale.y *= clampf(1.0+expression*.18,.7,1.2)
 	if is_instance_valid(mouth):
-		var opening := .012
+		var opening := .012+maxf(expression,0.0)*.008
 		if talk_time>0.0:
 			opening += absf(sin(idle_phase*17.0)*cos(idle_phase*7.0))*.025
 		mouth.scale.y = lerpf(mouth.scale.y,opening,minf(1.0,dt*18.0))
