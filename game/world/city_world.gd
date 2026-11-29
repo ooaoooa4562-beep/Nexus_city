@@ -318,6 +318,19 @@ func open_room(place: String) -> Vector3:
 		art.box(Vector3(0,4.04,z),Vector3(4,.09,.27),Color("fff0c9"))
 	if place=="nightclub":
 		build_nightclub(art)
+	elif place=="school":
+		art.box(Vector3(0,2.3,-7.5),Vector3(6,1.6,.15),Color("355b48"))
+		for x in [-4.0,0.0,4.0]:
+			for z in [-1.0,1.2]:
+				var p := Vector3(x,.75,z)
+				art.box(p,Vector3(1.7,.12,.8),Color("b8996b"))
+				box_shape(room,p,Vector3(1.7,.12,.8))
+				art.box(p+Vector3(0,-.35,.85),Vector3(.8,.12,.7),Color("537986"))
+	elif place=="dealer":
+		for x in [-4.5,4.5]:
+			art.box(Vector3(x,.15,0),Vector3(3,.3,4.5),Color("aeb9bf"))
+			art.box(Vector3(x,.75,0),Vector3(1.8,.6,3.9),Color("436b89"))
+			art.box(Vector3(x,1.25,.2),Vector3(1.5,.5,1.8),Color("294653"))
 	elif place=="airport":
 		for i in 4:
 			art.box(Vector3(-4.5+i*3.0,.55,1),Vector3(2.3,.15,.7),Color("506b80"))
@@ -704,6 +717,11 @@ func build_railway() -> void:
 		for j in range(1,int(a.distance_to(b)/24.0)):
 			var p := a+direction*j*24.0
 			track.box(p-Vector3.UP*3.6,Vector3(.8,6.8,.8),Color("8a8b86"))
+	for distance in range(0,int(rail_path.get_baked_length()),3):
+		var p := rail_path.sample_baked(float(distance))
+		var tangent := (rail_path.sample_baked(float(distance)+1.0)-p).normalized()
+		var side := tangent.cross(Vector3.UP)
+		track.beam(p-side*1.1-Vector3.UP*.12,p+side*1.1-Vector3.UP*.12,.17,Color("514a43"))
 	for distance in range(0,int(rail_path.get_baked_length()),24):
 		var p := rail_path.sample_baked(float(distance))
 		track.box(p-Vector3.UP*3.6,Vector3(.8,6.8,.8),Color("8a8b86"))
@@ -711,8 +729,21 @@ func build_railway() -> void:
 		var distance := rail_path.get_baked_length()*float(fraction)
 		rail_stations.append(distance)
 		var p := rail_path.sample_baked(distance)
-		track.box(p+Vector3(3,-.25,0),Vector3(5,.45,24),Color("b6b8b2"))
-		track.box(p+Vector3(3,3,0),Vector3(5,.22,24),Color("397786"))
+		var tangent := (rail_path.sample_baked(distance+2.0)-p).normalized()
+		var station := StaticBody3D.new()
+		add_child(station)
+		station.position=p
+		station.look_at(p+tangent,Vector3.UP)
+		var platform := Batch.new()
+		platform.box(Vector3(3,-.25,0),Vector3(3.2,.45,32),Color("b6b8b2"))
+		box_shape(station,Vector3(3,-.25,0),Vector3(3.2,.45,32))
+		platform.box(Vector3(1.55,.01,0),Vector3(.16,.04,32),Color("e6bd4c"))
+		platform.box(Vector3(3,3,0),Vector3(3.6,.22,24),Color("397786"))
+		for z in [-10,0,10]:
+			platform.box(Vector3(4.3,1.5,z),Vector3(.22,3,.22),Color("63747a"))
+			platform.box(Vector3(3.7,.45,z),Vector3(.8,.16,2),Color("9d7654"))
+		platform.install(station,surfaces)
+		sign_text(station,["СЕВЕРНАЯ","ВОСТОЧНАЯ","ЦЕНТРАЛЬНАЯ","ПОРТОВАЯ"][rail_stations.size()-1],Vector3(3,2.5,0),.025)
 	track.install(self,surfaces)
 	rail_train=Node3D.new()
 	add_child(rail_train)
@@ -725,6 +756,11 @@ func build_railway() -> void:
 		for side in [-1.0,1.0]:
 			for j in 5:
 				art.box(Vector3(side*1.26,1.25,-3+j*1.45),Vector3(.06,.65,1.05),Color("263e4d"))
+		art.box(Vector3(0,.22,0),Vector3(2.1,.35,7.7),Color("424a50"))
+		for z in [-2.6,2.6]: art.box(Vector3(0,-.08,z),Vector3(1.7,.32,1.3),Color("353d43"))
+		if i==0:
+			art.box(Vector3(0,1.35,-4.02),Vector3(2.1,.7,.08),Color("263e4d"))
+			for x in [-.85,.85]: art.box(Vector3(x,.65,-4.08),Vector3(.35,.22,.12),Color("fff2c7"))
 		art.install(coach,surfaces)
 		for z in [-2.6,2.6]:
 			for side in [-1,1]:
