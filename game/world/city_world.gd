@@ -29,6 +29,9 @@ var rail_manual := false
 var rail_speed := 16.0
 var rail_power := 0.0
 var rail_reverse := false
+var rail_stop := 0.0
+var rail_station_index := 0
+var rail_stations: Array[float] = []
 var signal_clock := 0.0
 var signal_materials: Array[StandardMaterial3D] = []
 
@@ -704,6 +707,12 @@ func build_railway() -> void:
 	for distance in range(0,int(rail_path.get_baked_length()),24):
 		var p := rail_path.sample_baked(float(distance))
 		track.box(p-Vector3.UP*3.6,Vector3(.8,6.8,.8),Color("8a8b86"))
+	for fraction in [.12,.38,.61,.85]:
+		var distance := rail_path.get_baked_length()*float(fraction)
+		rail_stations.append(distance)
+		var p := rail_path.sample_baked(distance)
+		track.box(p+Vector3(3,-.25,0),Vector3(5,.45,24),Color("b6b8b2"))
+		track.box(p+Vector3(3,3,0),Vector3(5,.22,24),Color("397786"))
 	track.install(self,surfaces)
 	rail_train=Node3D.new()
 	add_child(rail_train)
@@ -717,6 +726,22 @@ func build_railway() -> void:
 			for j in 5:
 				art.box(Vector3(side*1.26,1.25,-3+j*1.45),Vector3(.06,.65,1.05),Color("263e4d"))
 		art.install(coach,surfaces)
+		for z in [-2.6,2.6]:
+			for side in [-1,1]:
+				var wheel := MeshInstance3D.new()
+				var tire := CylinderMesh.new()
+				tire.top_radius=.36
+				tire.bottom_radius=.36
+				tire.height=.18
+				tire.radial_segments=16
+				var steel := StandardMaterial3D.new()
+				steel.albedo_color=Color("343c43")
+				tire.material=steel
+				wheel.mesh=tire
+				wheel.position=Vector3(side*.72,-.15,z)
+				wheel.rotation.z=PI*.5
+				wheel.add_to_group("rail_wheel")
+				coach.add_child(wheel)
 	update_train(0.0)
 
 func update_train(dt: float) -> void:
@@ -724,6 +749,19 @@ func update_train(dt: float) -> void:
 	var length := rail_path.get_baked_length()
 	if length<=0: return
 	var target := 16.0 if not rail_manual else rail_power*24.0*(-1.0 if rail_reverse else 1.0)
+	if not rail_manual and not rail_stations.is_empty():
+		if rail_stop>0.0:
+			rail_stop=maxf(0.0,rail_stop-dt)
+			target=0.0
+		else:
+			var remaining := fposmod(rail_stations[rail_station_index]-rail_distance,length)
+			target=minf(16.0,sqrt(2.0*4.0*remaining))
+			if remaining<1.5 and absf(rail_speed)<4.0:
+				rail_distance=rail_stations[rail_station_index]
+				rail_speed=0.0
+				rail_stop=10.0
+				rail_station_index=(rail_station_index+1)%rail_stations.size()
+				target=0.0
 	rail_speed=move_toward(rail_speed,target,dt*(5.0 if rail_power==0.0 else 2.0))
 	rail_distance=fposmod(rail_distance+dt*rail_speed,length)
 	for i in rail_train.get_child_count():
@@ -732,6 +770,8 @@ func update_train(dt: float) -> void:
 		var p := rail_path.sample_baked(offset)
 		var ahead := rail_path.sample_baked(fposmod(offset+1.0,length))
 		coach.position=p
+		for child in coach.get_children():
+			if child.is_in_group("rail_wheel"): child.rotate_object_local(Vector3.UP,rail_speed*dt/.36)
 		if p.distance_squared_to(ahead)>.01: coach.look_at(ahead,Vector3.UP)
 
 func build_coast() -> void:
