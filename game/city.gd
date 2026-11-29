@@ -26,6 +26,8 @@ var jammer: Node3D
 var playing := false
 var death_timer := 0.0
 var money := 90
+var train_driving := false
+var train_entry := Vector3.ZERO
 var health := 100.0
 var fight_delay := 0.0
 var combo := 0
@@ -116,6 +118,8 @@ func cycle_option(key: String, count: int) -> void:
 func has_save() -> bool: return not Store.read_dict(Store.FILE).is_empty()
 
 func cleanup() -> void:
+	train_driving=false
+	world.rail_manual=false
 	opponent=null
 	combo=0
 	fight_delay=0.0
@@ -160,7 +164,7 @@ func start_game(resume: bool) -> void:
 	player.rotation.y=view_yaw
 	add_child(player)
 	var car_data: Dictionary=s.get("car",{})
-	last_car=add_car(clampi(int(car_data.get("kind",0)),0,3),read_position(car_data.get("p",[]),Vector3(25,.035,4.6)),float(car_data.get("yaw",-PI/2)))
+	last_car=add_car(clampi(int(car_data.get("kind",0)),0,Car.NAMES.size()-1),read_position(car_data.get("p",[]),Vector3(25,.035,4.6)),float(car_data.get("yaw",-PI/2)))
 	last_car.hp=clampf(float(car_data.get("hp",100)),0,100)
 	last_car.claimed=true
 	if bool(s.get("driving",false)): board(last_car,false)
@@ -286,6 +290,8 @@ func talk(actor: Person) -> void:
 	dialogue_index+=1
 
 func prompt() -> String:
+	if train_driving: return "ПОЕЗД • %d км/ч • Тяга %d%% • %s"%[roundi(absf(world.rail_speed)*3.6),roundi(world.rail_power*100),"R" if world.rail_reverse else "F"]
+	if near_train(): return "F • Управлять поездом"
 	if is_instance_valid(flying): return "W/S — тяга • A/D — поворот • SPACE — вверх • E — вниз • F — выход"
 	if nearby_aircraft(): return "F • Пилотировать"
 	if not player: return ""
@@ -321,6 +327,9 @@ func _input(event: InputEvent) -> void:
 					KEY_V: command("fight")
 					KEY_C: command("view")
 					KEY_B: command("boost")
+					KEY_R: command("rail_reverse")
+					KEY_W: command("rail_up")
+					KEY_S: command("rail_down")
 					KEY_SPACE: command("brake")
 			else: return
 		else: return
@@ -346,6 +355,15 @@ func command(action: String) -> void:
 		hud.show_page("" if hud.page==action else action)
 		return
 	if hud.page!="": return
+	if train_driving:
+		match action:
+			"rail_up": world.rail_power=minf(1.0,world.rail_power+.25)
+			"rail_down": world.rail_power=maxf(0.0,world.rail_power-.25)
+			"brake": world.rail_power=0.0
+			"rail_reverse":
+				if absf(world.rail_speed)<.5: world.rail_reverse=not world.rail_reverse
+			"car": leave_train()
+		return
 	match action:
 		"view":
 			first_person=not first_person
@@ -357,6 +375,7 @@ func command(action: String) -> void:
 			if not is_instance_valid(flying): interact()
 		"car":
 			if is_instance_valid(flying): leave_aircraft()
+			elif near_train(): enter_train()
 			elif nearby_aircraft(): enter_aircraft(nearby_aircraft())
 			elif vehicle: dismount()
 			elif near_car(): begin_boarding(near_car())
@@ -704,6 +723,15 @@ func _physics_process(dt: float) -> void:
 		advance_boarding(dt)
 		camera_follow(dt)
 		return
+	if train_driving:
+		world.update_climate(dt)
+		var coach := world.rail_train.get_child(0) as Node3D
+		player.position=coach.global_position
+		world.stream(player.position)
+		camera.position=coach.to_global(Vector3(0,5,13))
+		camera.look_at(coach.global_position+Vector3.UP)
+		hud.queue_redraw()
+		return
 	var movement:=hud.stick
 	movement+=Vector2(int(key_down(KEY_D,KEY_RIGHT))-int(key_down(KEY_A,KEY_LEFT)),int(key_down(KEY_S,KEY_DOWN))-int(key_down(KEY_W,KEY_UP)))
 	movement=movement.limit_length(1)
@@ -948,3 +976,30 @@ func fight_aura(point: Vector3) -> void:
 	var wave := effect.create_tween()
 	wave.tween_property(effect,"scale",Vector3.ONE*3.5,.35)
 	wave.tween_callback(effect.queue_free)
+
+func near_train() -> bool:
+	if not is_instance_valid(player) or vehicle or is_instance_valid(flying) or world.interior!="" or not is_instance_valid(world.rail_train): return false
+	var coach := world.rail_train.get_child(0) as Node3D
+	var delta := coach.global_position-player.global_position
+	return Vector2(delta.x,delta.z).length()<12.0
+
+func enter_train() -> void:
+	train_entry=player.position
+	train_driving=true
+	world.rail_manual=true
+	world.rail_power=clampf(absf(world.rail_speed)/24.0,0.0,1.0)
+	player.hide()
+	player.collision_layer=0
+	player.collision_mask=0
+
+func leave_train() -> void:
+	if absf(world.rail_speed)>.5:
+		hud.toast("Сначала остановите поезд.")
+		return
+	train_driving=false
+	world.rail_manual=false
+	player.position=train_entry
+	player.velocity=Vector3.ZERO
+	player.show()
+	player.collision_layer=1
+	player.collision_mask=1
