@@ -19,6 +19,9 @@ var kind := 0
 var wheel_turn := 0.0
 var drive_line := PackedVector3Array()
 var next := 0
+var brake_lamps: Array[MeshInstance3D] = []
+var traffic_target := Vector2i.ZERO
+var route_serial := 0
 var claimed := false
 var chase_node := Vector3.ZERO
 var route_time := 0.0
@@ -57,12 +60,14 @@ func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
 	for corner in [Vector3(3,0,3),Vector3(69,0,3),Vector3(69,0,69),Vector3(3,0,69)]:
 		drive_line.append(origin+corner)
 	next = 1
+	traffic_target=Atlas.cell(p)
+	add_vehicle_details()
 
 func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) -> float:
 	impact = maxf(impact-dt,0)
 	var cap := lerpf(10.0, TOP_SPEED[kind], hp/100.0)
 	if hp<=0: throttle=0
-	var acceleration := ACCELERATION[kind] if throttle*speed>=0 else 18.0
+	var acceleration: float = ACCELERATION[kind] if throttle*speed>=0 else 18.0
 	speed = move_toward(speed,maxf(throttle,0)*cap+minf(throttle,0)*8,dt*(acceleration if absf(throttle)>.05 else 3.4))
 	if brake: speed = move_toward(speed,0,dt*22)
 	wheel_turn = move_toward(wheel_turn,-steer*.56,dt*2.8)
@@ -96,6 +101,9 @@ func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) ->
 	for i in wheels.size():
 		if is_instance_valid(wheels[i]):
 			wheels[i].rotate_x(-speed*dt/.38)
+	for lamp in brake_lamps:
+		var mat := lamp.material_override as StandardMaterial3D
+		mat.emission_energy_multiplier=2.2 if brake else .25
 	rig.rotation.z = lerpf(rig.rotation.z,-steer*clampf(speed/160,-.07,.07),minf(1,dt*6))
 	if hp >= 99.9:
 		crush = Vector3.ZERO
@@ -115,7 +123,9 @@ func traffic(dt: float, obstacles: Array, slick: bool) -> void:
 	next = posmod(next, drive_line.size())
 	var dest := drive_line[next]
 	if Vector2(position.x-dest.x,position.z-dest.z).length()<5:
-		next=(next+1)%drive_line.size()
+		next+=1
+		if next>=drive_line.size():
+			refresh_traffic_route()
 		dest=drive_line[next]
 	var diff := dest-position
 	var yaw := atan2(-diff.x,-diff.z)
@@ -137,7 +147,7 @@ func traffic(dt: float, obstacles: Array, slick: bool) -> void:
 			blocked=true
 			break
 	if absf(turn)>.67 and absf(speed)<4 and not blocked: rotation.y=rotate_toward(rotation.y,yaw,dt*1.3)
-	tick(0 if blocked else (.12 if absf(turn)>.60 else .32),clampf(-turn*1.8,-1,1),blocked,dt,slick)
+	tick(0 if blocked else (.12 if absf(turn)>.60 else .42),clampf(-turn*1.8,-1,1),blocked,dt,slick)
 
 func pursue(target: Vector3,dt: float,slick: bool) -> void:
 	route_time-=dt
@@ -155,3 +165,33 @@ func pursue(target: Vector3,dt: float,slick: bool) -> void:
 	var turn:=angle_difference(rotation.y,atan2(-heading.x,-heading.z))
 	if absf(turn)>.9 and absf(speed)<3: rotation.y=rotate_toward(rotation.y,rotation.y+turn,dt*1.45)
 	tick(.15 if absf(turn)>.63 else .69,clampf(-turn*1.7,-1,1),position.distance_to(target)<4,dt,slick)
+
+func refresh_traffic_route() -> void:
+	route_serial+=1
+	var cell_id := Atlas.cell(position)
+	var offsets := [Vector2i(2,0),Vector2i(0,2),Vector2i(-2,0),Vector2i(0,-2)]
+	traffic_target=(cell_id+offsets[posmod(route_serial+kind,4)]).clamp(Vector2i(-7,-7),Vector2i(6,6))
+	var target := Vector2(traffic_target.x*Atlas.BLOCK+3,traffic_target.y*Atlas.BLOCK+3)
+	var route := Atlas.route(Vector2(position.x,position.z),target)
+	drive_line.clear()
+	for point in route:
+		drive_line.append(Vector3(point.x,0,point.y))
+	if drive_line.is_empty(): drive_line.append(position)
+	next=mini(1,drive_line.size()-1)
+
+func add_vehicle_details() -> void:
+	for side in [-1.0,1.0]:
+		for rear in [false,true]:
+			var lamp := MeshInstance3D.new()
+			var mesh := BoxMesh.new()
+			mesh.size=Vector3(.31,.09,.035)
+			lamp.mesh=mesh
+			lamp.position=Vector3(side*.62,.64,2.18 if rear else -2.28)
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color=Color("e72c25") if rear else Color("e8f0ff")
+			mat.emission_enabled=true
+			mat.emission=mat.albedo_color
+			mat.emission_energy_multiplier=.25
+			lamp.material_override=mat
+			rig.add_child(lamp)
+			if rear: brake_lamps.append(lamp)
