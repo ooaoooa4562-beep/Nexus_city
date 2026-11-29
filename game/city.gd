@@ -26,6 +26,8 @@ var jammer: Node3D
 var playing := false
 var death_timer := 0.0
 var money := 90
+var flight_climb := 0.0
+var flight_descend := 0.0
 var train_driving := false
 var train_entry := Vector3.ZERO
 var health := 100.0
@@ -355,6 +357,12 @@ func command(action: String) -> void:
 		hud.show_page("" if hud.page==action else action)
 		return
 	if hud.page!="": return
+	if is_instance_valid(flying):
+		match action:
+			"brake","flight_up": flight_climb=.8
+			"flight_down": flight_descend=.8
+			"car": leave_aircraft()
+		return
 	if train_driving:
 		match action:
 			"rail_up": world.rail_power=minf(1.0,world.rail_power+.25)
@@ -661,7 +669,7 @@ func spawn_population() -> void:
 		var id:=base+Vector2i(rng.randi_range(-1,1),rng.randi_range(-1,1))
 		id=id.clamp(Vector2i(-8,-8),Vector2i(7,7))
 		var origin:=Vector3(id.x*Atlas.BLOCK,0,id.y*Atlas.BLOCK)
-		if people.size()<11+stars():
+		if people.size()<18+stars():
 			var kind:=rng.randi_range(1,2)
 			if cops<stars():
 				kind=3
@@ -675,7 +683,7 @@ func spawn_population() -> void:
 			a.setup(kind,spawn)
 			add_child(a)
 			people.append(a)
-		if vehicles.size()<7+stars():
+		if vehicles.size()<12+stars():
 			var spawn_car:=origin+Vector3(rng.randf_range(10,33),.18,3)
 			var clear:=true
 			for c in vehicles:
@@ -736,7 +744,17 @@ func _physics_process(dt: float) -> void:
 	movement+=Vector2(int(key_down(KEY_D,KEY_RIGHT))-int(key_down(KEY_A,KEY_LEFT)),int(key_down(KEY_S,KEY_DOWN))-int(key_down(KEY_W,KEY_UP)))
 	movement=movement.limit_length(1)
 	if is_instance_valid(flying):
-		flight.step(flying,bool(flying.get_meta("helicopter",false)),movement,Input.is_physical_key_pressed(KEY_SPACE) or brake_time>0,Input.is_physical_key_pressed(KEY_E),dt)
+		flight_climb=maxf(0.0,flight_climb-dt)
+		flight_descend=maxf(0.0,flight_descend-dt)
+		var previous := flying.position
+		flight.step(flying,bool(flying.get_meta("helicopter",false)),movement,Input.is_physical_key_pressed(KEY_SPACE) or flight_climb>0,Input.is_physical_key_pressed(KEY_E) or flight_descend>0,dt)
+		var ray := PhysicsRayQueryParameters3D.create(previous,flying.position)
+		ray.exclude=[player.get_rid()]
+		if previous.distance_squared_to(flying.position)>.001 and not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			flying.position=previous
+			if absf(flight.speed)>8.0: health=maxf(1.0,health-8.0)
+			flight.speed=0.0
+			flight.vertical=0.0
 		brake_time=maxf(0.0,brake_time-dt)
 		world.stream(flying.position)
 		world.update_climate(dt)
@@ -759,6 +777,9 @@ func _physics_process(dt: float) -> void:
 			health=maxf(0,health-maxf(0,hit-11)*1.2)
 			for i in vehicle.get_slide_collision_count():
 				if vehicle.get_slide_collision(i).get_collider() is Person:
+					var struck := vehicle.get_slide_collision(i).get_collider() as Person
+					struck.stagger=3.0
+					struck.fright=6.0
 					heat=minf(100,heat+22)
 					break
 		if manual_look<=0 and absf(vehicle.speed)>2: view_yaw=lerp_angle(view_yaw,vehicle.rotation.y,dt*3.2)
