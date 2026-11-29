@@ -238,6 +238,9 @@ func map_draw(rect: Rect2, large: bool) -> void:
 
 func _draw() -> void:
 	if not game or not face: return
+	if game.death_timer>0.0:
+		draw_death()
+		return
 	if not page.is_empty():
 		draw_rect(Rect2(Vector2.ZERO,size),Color(.025,.076,.086,.30))
 		if page=="map":
@@ -257,7 +260,8 @@ func _draw() -> void:
 	var right:=size.x-235
 	plate(Rect2(right,18,215,72))
 	lettering(Vector2(right+12,43),"%02d:%02d   •   %d ₦"%[int(game.world.hour),int(fmod(game.world.hour,1)*60),game.money],20)
-	lettering(Vector2(right+12,68),"HP %d   %s"%[ceili(game.health),"★".repeat(game.stars())+"☆".repeat(5-game.stars())],17,ORANGE)
+	lettering(Vector2(right+12,68),"HP %d"%ceili(game.health),17,ORANGE)
+	draw_wanted(Vector2(size.x-35,112))
 	var map_size:=128.0 if touch else 155.0
 	var map_pos:=Vector2(21,115) if touch else Vector2(21,size.y-map_size-36)
 	map_draw(Rect2(map_pos,Vector2.ONE*map_size),false)
@@ -315,3 +319,28 @@ func handle_touch(event: InputEvent) -> bool:
 		elif event.index==look_id: game.look(event.relative*.78)
 		return true
 	return false
+
+func draw_wanted(anchor: Vector2) -> void:
+	var count: int=game.stars()
+	for i in 5:
+		var center := anchor-Vector2((4-i)*32,0)
+		var points := PackedVector2Array()
+		for j in 10:
+			var angle := -PI*.5+j*PI/5.0
+			var radius := 13.0 if j%2==0 else 5.7
+			points.append(center+Vector2(cos(angle),sin(angle))*radius)
+		draw_colored_polygon(points,Color("f4f4f4") if i<count else Color(.15,.17,.19,.7))
+		points.append(points[0])
+		draw_polyline(points,Color(.02,.02,.02,.95),1.8,true)
+
+func draw_death() -> void:
+	var elapsed: float=3.5-game.death_timer
+	var fade := clampf(elapsed/.65,0.0,1.0)
+	draw_rect(Rect2(Vector2.ZERO,size),Color(.05,.05,.05,.58*fade))
+	var band := size.y*.20
+	draw_rect(Rect2(0,(size.y-band)*.5,size.x,band),Color(0,0,0,.83*fade))
+	var font_size := roundi(clampf(size.x*.085,42,110))
+	var word := "WASTED"
+	var baseline := size.y*.5+font_size*.33
+	draw_string_outline(face,Vector2(0,baseline),word,HORIZONTAL_ALIGNMENT_CENTER,size.x,font_size,5,Color(0,0,0,fade))
+	draw_string(face,Vector2(0,baseline),word,HORIZONTAL_ALIGNMENT_CENTER,size.x,font_size,Color(.76,.09,.12,fade))
