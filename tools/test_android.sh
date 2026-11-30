@@ -29,7 +29,26 @@ for attempt in {1..25}; do
 done
 adb logcat -d -s godot > entered.log
 grep -F 'NEXUS CITY entered playable district' entered.log
+# The input callback logs before the renderer presents the new district.
+# Check the circular joystick in the frame so a stale menu cannot pass.
+for attempt in {1..40}; do
+  adb shell pidof "$app" >/dev/null
+  adb exec-out screencap -p > city.png
+  if python3 - <<'PYTHON'
+from PIL import Image
+import sys
+im = Image.open("city.png").convert("RGB")
+w, h = im.size
+cx, cy = int(.097*w), int(.833*h)
+samples = [im.getpixel((cx+x,cy+y)) for x in (-5,0,5) for y in (-5,0,5)]
+sys.exit(0 if sum(g>149 and b>128 and g-r>25 for r,g,b in samples)>=6 else 1)
+PYTHON
+  then break; fi
+  if [[ "$attempt" == 40 ]]; then echo "Joystick did not appear"; exit 1; fi
+  sleep 2
+done
 adb shell input swipe 125 598 125 535 1300
+sleep 3
 adb exec-out screencap -p > city.png
 adb shell pidof "$app"
 adb logcat -d -s godot Godot AndroidRuntime > android.log

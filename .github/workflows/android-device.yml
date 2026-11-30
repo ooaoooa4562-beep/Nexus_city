@@ -21,7 +21,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: [arm64-v8a, x86_64]
+        include:
+          - abi: x86_64
+            api: 30
+          - abi: arm64-v8a
+            api: 35
     env:
       TEST_ABI: ${{ matrix.abi }}
     steps:
@@ -58,10 +62,12 @@ jobs:
           fi
       - name: Configure hardware acceleration
         run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-      - name: Install and open the release on Android 11
+      - name: Install screenshot check dependency
+        run: python3 -m pip install Pillow
+      - name: Install and play the signed APK
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_2
