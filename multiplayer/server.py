@@ -3,7 +3,7 @@ from aiohttp import web
 rooms = {}
 versions = {}
 async def socket(request):
-    ws = web.WebSocketResponse(max_msg_size=2048, heartbeat=20)
+    ws = web.WebSocketResponse(max_msg_size=32768, heartbeat=20)
     await ws.prepare(request)
     room = None
     uid = secrets.token_hex(8)
@@ -33,8 +33,16 @@ async def socket(request):
                 p = [float(v) for v in p]
                 if not all(math.isfinite(v) and abs(v)<10000 for v in p+[yaw]): continue
                 packet = {"type":"state","id":uid,"p":p,"yaw":yaw,"room":str(d.get("interior",""))[:80]}
+                packet["hp"] = max(0,min(100,float(d.get("hp",100))))
                 packet["car"] = max(-1,min(8,int(d.get("car",-1))))
                 if uid==next(iter(rooms[room])):
+                    traffic=[]
+                    for car in d.get("traffic",[])[:64]:
+                        if not isinstance(car,dict): continue
+                        pos=car.get("p",[])
+                        if len(pos)!=3 or not all(isinstance(v,(int,float)) and math.isfinite(v) and abs(v)<10000 for v in pos): continue
+                        traffic.append({"id":str(car.get("id",""))[:32],"p":pos,"kind":max(0,min(8,int(car.get("kind",0)))),"yaw":float(car.get("yaw",0)),"hp":max(0,min(100,float(car.get("hp",100)))),"speed":max(-60,min(60,float(car.get("speed",0))))})
+                    packet["traffic"]=traffic
                     packet["hour"]=float(d.get("hour",8))%24
                     packet["weather"]=max(0,min(2,int(d.get("weather",0))))
                 for k, peer in list(rooms[room].items()):
@@ -46,7 +54,7 @@ async def socket(request):
             peers.pop(uid,None)
             for peer in list(peers.values()):
                 if not peer.closed:
-                    try: await peer.send_json({"type":"leave","id":uid})
+                    try: await peer.send_json({"type":"leave","id":uid,"host":next(iter(peers),"")})
                     except ConnectionError: pass
             if not peers:
                 rooms.pop(room,None)
