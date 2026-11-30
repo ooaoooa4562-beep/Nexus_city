@@ -687,7 +687,7 @@ func spawn_population() -> void:
 			a.setup(kind,spawn)
 			add_child(a)
 			people.append(a)
-		if vehicles.size()<12+stars():
+		if not online.guest() and vehicles.size()<12+stars():
 			var spawn_car:=origin+Vector3(rng.randf_range(10,33),.18,3)
 			var clear:=true
 			for c in vehicles:
