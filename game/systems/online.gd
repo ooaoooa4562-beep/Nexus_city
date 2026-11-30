@@ -136,7 +136,7 @@ func receive(data: Dictionary) -> void:
 			if is_instance_valid(peer.get("car_node")): apply_damage(peer.car_node,float(data.get("hp",100)))
 
 func world_signature() -> String:
-	return (str(ProjectSettings.get_setting("application/config/version"))+":"+FileAccess.get_sha256("res://world/atlas.gd")+":"+FileAccess.get_sha256("res://world/city_world.gd")).sha256_text()
+	return str(ProjectSettings.get_setting("application/config/version"))+":sobornaya-1"
 
 func traffic_snapshot() -> Array:
 	var result: Array=[]
