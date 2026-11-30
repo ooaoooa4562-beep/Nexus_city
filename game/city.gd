@@ -9,6 +9,7 @@ const Store = preload("res://systems/store.gd")
 const Overlay = preload("res://ui/overlay.gd")
 const Sound = preload("res://systems/sound.gd")
 
+var online = preload("res://systems/online.gd").new()
 var flight := Flight.new()
 var flying: Node3D
 var world := World.new()
@@ -64,6 +65,8 @@ var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	rng.seed=916
+	online.game=self
+	add_child(online)
 	add_child(world)
 	add_child(camera)
 	camera.current=true
@@ -120,6 +123,7 @@ func cycle_option(key: String, count: int) -> void:
 func has_save() -> bool: return not Store.read_dict(Store.FILE).is_empty()
 
 func cleanup() -> void:
+	online.disconnect_room()
 	train_driving=false
 	world.rail_manual=false
 	opponent=null
