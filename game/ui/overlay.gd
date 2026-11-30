@@ -101,10 +101,28 @@ func show_page(id: String) -> void:
 			caption("В старом порту замолкают передатчики. У курьера «Волны» остался один рейс до выхода в эфир.",18)
 			if game.has_save(): button("Продолжить смену",func(): game.start_game(true))
 			button("Начать новую смену",func(): show_page("confirm") if game.has_save() else game.start_game(false))
+			button("Мультиплеер",func(): show_page("online"))
 			button("Настройки",func(): show_page("settings"))
 			button("Управление",func(): show_page("help"))
 			button("Об игре",func(): show_page("credits"))
 			if not OS.has_feature("mobile"): button("Выйти",func(): get_tree().quit())
+		"online":
+			caption("NEXUS ONLINE",32)
+			caption("Создайте приватную комнату или введите код друга.")
+			var field := LineEdit.new()
+			field.placeholder_text="12 символов кода"
+			field.max_length=12
+			field.text=game.online.code
+			rows.add_child(field)
+			button("Создать комнату",func(): field.text=Crypto.new().generate_random_bytes(6).hex_encode().to_upper())
+			button("Копировать код",func(): DisplayServer.clipboard_set(field.text))
+			button("Войти",func():
+				var room_code := field.text
+				if not game.playing: game.start_game(game.has_save())
+				game.online.connect_room(room_code)
+				show_page(""))
+			button("Отключиться",func(): game.online.disconnect_room(); show_page("pause" if game.playing else "main"))
+			button("Назад",func(): show_page("pause" if game.playing else "main"))
 		"credits":
 			caption("NEXUS CITY",36)
 			caption("Частота прилива   /   "+str(ProjectSettings.get_setting("application/config/version")),19,ORANGE)
