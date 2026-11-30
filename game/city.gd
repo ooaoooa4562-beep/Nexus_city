@@ -188,7 +188,10 @@ func start_game(resume: bool) -> void:
 	hud.toast("Мара: Курьер, приём. Дверь с бирюзовым кольцом — наша студия. Загляни к стойке." if s.is_empty() else "Радио «Волна». Смена продолжена.")
 	update_goal()
 	camera_follow(1)
-	if s.is_empty(): save_game()
+	if s.is_empty():
+		sounds.speak("intro")
+		save_game()
+	print("NEXUS CITY entered playable district")
 
 func add_car(kind: int,p: Vector3,yaw: float,ai:=false) -> Car:
 	var c:=Car.new()

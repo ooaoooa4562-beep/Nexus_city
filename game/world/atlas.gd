@@ -86,7 +86,7 @@ static func building_id(cell_id: Vector2i, lot: int) -> String:
 	return "building:%d:%d:%d"%[cell_id.x,cell_id.y,lot]
 
 static func valid_room(id: String) -> bool:
-	if PLACES.has(id): return true
+	if PLACES.has(id): return id!="square"
 	var p := id.split(":")
 	if p.size()!=4 or p[0]!="building": return false
 	for i in range(1,4):

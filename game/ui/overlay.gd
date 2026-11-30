@@ -87,6 +87,8 @@ func show_page(id: String) -> void:
 		c.queue_free()
 	panel.visible=not id.is_empty()
 	stick_id=-1
+	pedal_id=-1
+	pedal=0.0
 	look_id=-1
 	stick=Vector2.ZERO
 	run_touch=false

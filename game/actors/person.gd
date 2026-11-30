@@ -9,6 +9,7 @@ var fall_tilt := 0.0
 var slide := Vector3.ZERO
 var idle_phase := 0.0
 var head: Node3D
+static var feature_meshes := {}
 var eyes: Array[Node3D] = []
 var mouth: Node3D
 var brows: Array[Node3D] = []
@@ -147,16 +148,20 @@ func ai(target: Vector3, wanted: bool, dt: float) -> void:
 # Small facial meshes keep the existing mobile-compatible character assets.
 func facial_part(parent: Node3D, p: Vector3, dimensions: Vector3, tint: Color) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radial_segments = 12
-	mesh.rings = 6
-	mesh.radius = .5
-	mesh.height = 1.0
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint
-	mat.roughness = .72
-	mesh.material = mat
-	node.mesh = mesh
+	if not feature_meshes.has(tint):
+		var mesh := SphereMesh.new()
+		mesh.radial_segments = 12
+		mesh.rings = 6
+		mesh.radius = .5
+		mesh.height = 1.0
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = tint
+		mat.roughness = .72
+		mesh.material = mat
+		feature_meshes[tint]=mesh
+	node.mesh=feature_meshes[tint]
+	node.visibility_range_end=16
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = p
 	node.scale = dimensions
 	parent.add_child(node)

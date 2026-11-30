@@ -26,6 +26,55 @@ func counter(id: String) -> void:
 	game.player.position=game.world.room.position+Vector3(0,.15,-2.6)
 	game.interact()
 
+func check_city_update() -> void:
+	game.set_physics_process(false)
+	door("square")
+	await physics_frame
+	await physics_frame
+	check(game.near_door()=="", "square GPS leads outdoors")
+	var space: PhysicsDirectSpaceState3D=game.get_world_3d().direct_space_state
+	var wall := PhysicsRayQueryParameters3D.create(Vector3(-36,4,-39),Vector3(-36,4,-58))
+	var hit := space.intersect_ray(wall)
+	check(not hit.is_empty() and hit.collider==game.world.blocks[Vector2i(-1,-1)],"clock hall stops a physical ray")
+	var pedestrian=game.Person.new()
+	pedestrian.setup(1,Vector3(-34,.12,-32))
+	game.add_child(pedestrian)
+	game.talk(pedestrian)
+	check(game.sounds.speech.playing and pedestrian.talk_time>1.2 and pedestrian.head!=null,"recorded dialogue plays with a working head joint")
+	var striker=game.add_car(0,Vector3(-34,.10,-25),0)
+	striker.speed=16
+	striker.velocity=Vector3.FORWARD*16
+	var impacts:=0
+	for i in 19:
+		striker.tick(1,0,false,1.0/30,false)
+		impacts+=striker.people_struck
+		pedestrian.ai(striker.position,false,1.0/30)
+	check(impacts==1 and pedestrian.fall_tilt>1 and pedestrian.position.z < -32.3,"bumper impact moves and knocks down one pedestrian")
+	check(striker.speed>0 and striker.hp==100,"pedestrian impact differs from a masonry collision")
+	for i in 110: pedestrian.ai(striker.position,false,1.0/30)
+	check(pedestrian.fall_left==0 and pedestrian.fall_tilt==0,"pedestrian stands back up")
+	game.vehicles.erase(striker)
+	striker.queue_free()
+	pedestrian.queue_free()
+	var world=game.world
+	world.rail_manual=false
+	world.rail_distance=world.rail_stations[2]
+	world.rail_speed=0.0
+	world.rail_stop=3.0
+	world.update_train(1.0)
+	var coach=world.rail_train.get_child(0)
+	var door_leaf: Node3D
+	for node in coach.get_children():
+		if node.get_meta("platform_side",false): door_leaf=node
+	check(is_instance_valid(door_leaf) and absf(door_leaf.position.z)>1.3,"train opens the platform-side door at Sobornaya")
+	world.rail_stop=0.0
+	world.rail_station_index=3
+	world.update_train(1.0)
+	check(is_equal_approx(absf(door_leaf.position.z),.5) and world.rail_speed>0,"train closes doors on departure")
+	for i in 10:
+		var clip=load("res://assets/voice/story_%d.ogg"%i)
+		check(clip is AudioStreamOggVorbis and clip.get_length()>1.0,"campaign voice clip %d"%i)
+
 func run() -> void:
 	if OS.get_environment("NEXUS_TEST_SLOT")!="1":
 		printerr("Use tools/test.sh with an isolated application data directory.")
@@ -185,6 +234,7 @@ func run() -> void:
 	game.world.climate_time=99.9
 	game.world.update_climate(.2)
 	check(game.world.weather==2,"weather advances")
+	await check_city_update()
 	print("Campaign failures: ",failures)
 	game.sounds.loops(false,0,false)
 	for voice in game.sounds.voices: voice.stop()
