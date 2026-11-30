@@ -4,6 +4,7 @@ const BLOCK := 72.0
 const EDGE := 8
 const SPAWN := Vector3(22, 0.25, 8)
 const PLACES := {
+	"square": [Vector2i(-1,-1),"Соборная площадь","СОБОРНАЯ ПЛОЩАДЬ"],
 	"dealer": [Vector2i(1,2),"Автосалон Nexus Motors","NEXUS MOTORS"],
 	"school": [Vector2i(4,2),"Городская школа","ШКОЛА / 03"],
 	"nightclub": [Vector2i(1, 0), "Ночной клуб Nexus", "NEXUS NIGHT CLUB"],
@@ -23,6 +24,7 @@ const POINT := Vector2(30, 12)
 const DISTRICTS := ["Старый порт", "Медный квартал", "Северный эфир", "Соляные сады"]
 
 static func door(id: String) -> Vector3:
+	if id=="square": return Vector3(-36,.2,-33)
 	if id=="airport": return Vector3(252,.15,-387)
 	if not PLACES.has(id):
 		var parts := id.split(":")

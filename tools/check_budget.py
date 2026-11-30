@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--release", type=Path)
 args = parser.parse_args()
-assets = [p for p in (root/"game/assets").iterdir() if p.is_file() and p.suffix != ".import"]
+assets = [p for p in (root/"game/assets").rglob("*") if p.is_file() and p.suffix != ".import"]
 total = sum(p.stat().st_size for p in assets)
 print(f"Original art and audio: {total:,} bytes in {len(assets)} files")
 if total > 8_000_000:

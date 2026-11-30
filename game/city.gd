@@ -255,7 +255,7 @@ func cargo_text() -> String:
 func near_door() -> String:
 	var p:=outdoor_position()
 	for id in Atlas.PLACES:
-		if p.distance_to(Atlas.door(id))<4.9: return id
+		if id!="square" and p.distance_to(Atlas.door(id))<4.9: return id
 	for block in world.blocks.values():
 		var entrances: Dictionary = block.get_meta("building_entrances", {})
 		for key in entrances:
@@ -286,13 +286,14 @@ func near_person() -> Person:
 	return best
 
 func talk(actor: Person) -> void:
-	var lines := ["Добрый день! Сегодня в порту тихо.","На побережье отличный вид на закат.","У мастерской можно починить машину.","Слышали новости по радио?"]
-	if actor.role==3: lines=["Добрый день. Соблюдайте правила движения.","Патруль следит за порядком."]
-	actor.wait_time=4.0
-	actor.talk_time=3.5
+	var lines := ["Добрый день! Часы на Соборной площади снова идут.", "Если хотите увидеть весь центр, садитесь на кольцевую электричку.", "На площади играют музыканты. Через мост и налево.", "Слышали новости по радио?", "Добрый день. Соблюдайте правила движения.", "Патруль следит за порядком."]
+	var index := 4+dialogue_index%2 if actor.role==3 else dialogue_index%4
+	var duration := sounds.speak("street_%d"%index)
+	actor.wait_time=duration
+	actor.talk_time=duration
 	var heading:=player.position-actor.position
 	actor.rotation.y=atan2(-heading.x,-heading.z)
-	hud.toast(lines[dialogue_index % lines.size()],4.0)
+	hud.toast(lines[index],duration+.5)
 	dialogue_index+=1
 
 func prompt() -> String:
@@ -495,12 +496,13 @@ func interact() -> void:
 func complete_task() -> void:
 	var t:=story.task()
 	if t.is_empty(): return
+	var duration := sounds.speak("story_%d"%(story.chapter*2+story.step))
 	money+=int(t[4])
 	if story.chapter==2 and story.step==0: heat=maxf(heat,35)
 	story.advance()
 	gps=""
 	sounds.cue("tune")
-	hud.toast(t[3]+("  +%d ₦"%t[4] if t[4]>0 else ""),8.5)
+	hud.toast(t[3]+("  +%d ₦"%t[4] if t[4]>0 else ""),maxf(8.5,duration+.5))
 	update_goal()
 	save_game()
 	if story.done(): hud.show_page("ending")
@@ -779,13 +781,9 @@ func _physics_process(dt: float) -> void:
 		if hit>4:
 			sounds.cue("bump")
 			health=maxf(0,health-maxf(0,hit-11)*1.2)
-			for i in vehicle.get_slide_collision_count():
-				if vehicle.get_slide_collision(i).get_collider() is Person:
-					var struck := vehicle.get_slide_collision(i).get_collider() as Person
-					struck.stagger=3.0
-					struck.fright=6.0
-					heat=minf(100,heat+22)
-					break
+		if vehicle.people_struck>0:
+			sounds.cue("bump")
+			heat=minf(100,heat+22*vehicle.people_struck)
 		if manual_look<=0 and absf(vehicle.speed)>2: view_yaw=lerp_angle(view_yaw,vehicle.rotation.y,dt*3.2)
 	else:
 		var dir:=Basis(Vector3.UP,view_yaw)*Vector3(movement.x,0,movement.y)

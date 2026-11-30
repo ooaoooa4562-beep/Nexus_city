@@ -1,11 +1,13 @@
 extends Node
 const CUES := {"tune":preload("res://assets/tune.wav"),"pulse":preload("res://assets/pulse.wav"),"bump":preload("res://assets/bump.wav"),"step":preload("res://assets/step.wav"),"coin":preload("res://assets/coin.wav")}
+var speech := AudioStreamPlayer.new()
 var engine := AudioStreamPlayer.new()
 var siren := AudioStreamPlayer.new()
 var voices: Array[AudioStreamPlayer] = []
 var idx := 0
 
 func _ready() -> void:
+	add_child(speech)
 	for i in 5:
 		var v := AudioStreamPlayer.new()
 		voices.append(v)
@@ -30,3 +32,10 @@ func loops(driving: bool, speed: float, alert: bool) -> void:
 	for pair in [[engine,driving],[siren,alert]]:
 		if pair[1] and not pair[0].playing: pair[0].play()
 		if not pair[1] and pair[0].playing: pair[0].stop()
+
+func speak(id: String) -> float:
+	var clip := load("res://assets/voice/%s.ogg"%id) as AudioStream
+	speech.stream=clip
+	speech.volume_db=-2
+	speech.play()
+	return clip.get_length()

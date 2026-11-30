@@ -2,6 +2,11 @@ extends CharacterBody3D
 const Finish = preload("res://actors/finish.gd")
 const Atlas = preload("res://world/atlas.gd")
 const SKINS = [preload("res://assets/courier.glb"),preload("res://assets/resident.glb"),preload("res://assets/worker.glb"),preload("res://assets/officer.glb")]
+const READER = preload("res://assets/reader.glb")
+const RAILWORKER = preload("res://assets/railworker.glb")
+var fall_left := 0.0
+var fall_tilt := 0.0
+var slide := Vector3.ZERO
 var idle_phase := 0.0
 var head: Node3D
 var eyes: Array[Node3D] = []
@@ -24,7 +29,12 @@ var role := 0
 func setup(kind: int, p: Vector3) -> void:
 	role = clampi(kind,0,SKINS.size()-1)
 	position = p
-	rig = SKINS[role].instantiate()
+	var model: PackedScene = SKINS[role]
+	if posmod(floori(p.x)+floori(p.z),2)==1:
+		if role==1: model=READER
+		if role==2: model=RAILWORKER
+	rig = model.instantiate()
+	if role!=0: add_to_group("pedestrians")
 	var variation := fmod(absf(p.x*1.73+p.z*.91),1.0)
 	if role!=0:
 		rig.scale=Vector3(.94+variation*.12,.95+variation*.10,.94+variation*.12)
@@ -64,19 +74,47 @@ func walk(direction: Vector3, speed: float, dt: float, turn := true) -> void:
 	pace += dt*(3+moving*2)
 	for i in limbs.size():
 		if is_instance_valid(limbs[i]):
+			limbs[i].rotation.z=sin(idle_phase*3)*.18-.33 if i==1 and talk_time>0 else 0.0
 			var swing: float = sin(pace)*minf(.70,moving*.16)*[1,-1,-1,1][i]
 			limbs[i].rotation.x = lerpf(limbs[i].rotation.x,swing,minf(1.0,dt*12.0))
 	idle_phase += dt
 	animate_face(dt)
 	rig.position.y = absf(cos(pace))*minf(.036,moving*.008) + sin(idle_phase*2.1)*.004
 	if is_instance_valid(head):
+		head.rotation.x=sin(idle_phase*5.6)*.06 if talk_time>0 else sin(pace)*minf(.03,moving*.004)
 		head.rotation.y = lerpf(head.rotation.y,sin(idle_phase*.8)*.16 if moving<.2 else 0.0,minf(1.0,dt*3.0))
 	rig.rotation.z = move_toward(rig.rotation.z,-.48 if stagger>0 else 0.0,dt*3)
+
+func knock_down(direction: Vector3, speed: float) -> bool:
+	if fall_left>0 or speed<4: return false
+	fall_left=2.6
+	stagger=fall_left
+	fright=6.0
+	talk_time=0
+	wait_time=0
+	slide=direction.slide(Vector3.UP).normalized()*clampf(speed*.48,2.3,8.5)
+	rotation.y=atan2(-slide.x,-slide.z)
+	return true
+
+func recover_from_impact(dt: float) -> void:
+	fall_left=maxf(0.0,fall_left-dt)
+	slide=slide.move_toward(Vector3.ZERO,dt*6.0)
+	velocity=Vector3(slide.x,maxf(-20,velocity.y-dt*20),slide.z)
+	move_and_slide()
+	fall_tilt=move_toward(fall_tilt,1.43 if fall_left>.75 else 0.0,dt*(5.1 if fall_left>.75 else 2.5))
+	rig.rotation.x=-fall_tilt
+	rig.position.y=sin(fall_tilt)*.20
+	for i in limbs.size():
+		limbs[i].rotation.x=fall_tilt*([-.62,-.83,.28,-.22][i])
+	animate_face(dt)
 
 func ai(target: Vector3, wanted: bool, dt: float) -> void:
 	stagger = maxf(0,stagger-dt)
 	fright = maxf(0,fright-dt)
 	wait_time -= dt
+	if fall_left>0.0 or fall_tilt>0.0:
+		recover_from_impact(dt)
+		return
 	if stagger>0 or wait_time>0:
 		walk(Vector3.ZERO,0,dt)
 		return
@@ -127,7 +165,8 @@ func facial_part(parent: Node3D, p: Vector3, dimensions: Vector3, tint: Color) -
 func build_face() -> void:
 	var skin := Color(["bb795d","825646","dfb094","b98165"][role])
 	var face_root := Node3D.new()
-	rig.add_child(face_root)
+	head.add_child(face_root)
+	face_root.position.y=-1.43
 	for side in [-1.0,1.0]:
 		var eye := Node3D.new()
 		eye.position = Vector3(side*.055,1.565,-.126)

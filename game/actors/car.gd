@@ -31,6 +31,8 @@ var claimed := false
 var chase_node := Vector3.ZERO
 var route_time := 0.0
 var body_skin: Node3D
+var people_struck := 0
+var passing: Array[CharacterBody3D] = []
 var dashboard := MeshInstance3D.new()
 
 func setup(model: int, p: Vector3, yaw: float, ai_driver := false) -> void:
@@ -99,6 +101,12 @@ func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) ->
 	velocity.x = lerpf(velocity.x,desired.x,minf(1,grip*dt))
 	velocity.z = lerpf(velocity.z,desired.z,minf(1,grip*dt))
 	velocity.y = maxf(-18,velocity.y-dt*18)
+	people_struck=0
+	for person in passing.duplicate():
+		if not is_instance_valid(person): passing.erase(person)
+		elif position.distance_to(person.position)>3.5 or person.fall_left<=0.0:
+			remove_collision_exception_with(person)
+			passing.erase(person)
 	move_and_slide()
 	position = Atlas.clamp_world(position)
 	var hit := 0.0
@@ -106,6 +114,14 @@ func tick(throttle: float, steer: float, brake: bool, dt: float, slick: bool) ->
 		var crash := get_slide_collision(i)
 		var n := crash.get_normal()
 		var force := maxf(0,-desired.dot(n))
+		var person = crash.get_collider()
+		if person is CharacterBody3D and person.is_in_group("pedestrians"):
+			if person.knock_down(desired,force):
+				people_struck+=1
+				passing.append(person)
+				add_collision_exception_with(person)
+				speed*=.87
+			continue
 		if absf(n.y)<.6 and force>3.2 and impact<=0:
 			hit = force
 			var collider := crash.get_collider() as Node

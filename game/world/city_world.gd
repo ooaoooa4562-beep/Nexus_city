@@ -30,6 +30,7 @@ var rail_speed := 16.0
 var rail_power := 0.0
 var rail_reverse := false
 var rail_stop := 0.0
+var rail_door_open := 0.0
 var rail_station_index := 0
 var rail_stations: Array[float] = []
 var signal_clock := 0.0
@@ -156,6 +157,9 @@ func make_block(id: Vector2i) -> Node3D:
 	block.position = Vector3(id.x*Atlas.BLOCK,0,id.y*Atlas.BLOCK)
 	add_child(block)
 	var detail := Batch.new()
+	if id==Vector2i(-1,-1):
+		preload("res://world/square.gd").build(self,block,detail)
+		return block
 	if id.x== -6:
 		build_river_block(block,detail,id)
 		return block
@@ -237,6 +241,13 @@ func make_block(id: Vector2i) -> Node3D:
 		detail.box(Vector3(x,h+.16,z),Vector3(w+.7,.32,d+.7),accent)
 		detail.box(Vector3(x,h+1.1,z),Vector3(w*.53,1.9,d*.58),tint.darkened(.14))
 		detail.box(Vector3(x,2.9,z-d*.5-.4),Vector3(w*.95,.24,1.3),accent)
+		if not named and id.x in [-2,-1,0] and lot%2==1:
+			# Belt courses, pilasters and a metal mansard along the old boulevards.
+			for level in range(1,ceili(h/3.4)):
+				detail.box(Vector3(x,level*3.4,z),Vector3(w+.24,.18,d+.24),Color("decbb4"))
+			for edge in [-1,1]:
+				detail.box(Vector3(x+edge*(w*.5-.24),h*.5,z-d*.5),Vector3(.62,h,.36),Color("dfc9ac"))
+			detail.box(Vector3(x,h+.67,z),Vector3(w*.88,1.12,d*.85),Color("568177"))
 		if named:
 			detail.box(Vector3(30,1.25,13.93),Vector3(2.15,2.5,.18),Color("244755"))
 			sign_text(block,Atlas.PLACES[place][2],Vector3(28,4.6,13.86),.042)
@@ -282,9 +293,10 @@ func make_block(id: Vector2i) -> Node3D:
 	detail.box(Vector3(9,2.9,9),Vector3(.17,5.8,.17),Color("576568"))
 	detail.box(Vector3(8.15,5.72,9),Vector3(1.9,.22,.42),Color("efe0b5"))
 	var near_geo := walls.install(block,painted)
-	near_geo.visibility_range_end = 132
+	near_geo.visibility_range_end = 135
 	var distant := far.install(block,surfaces)
-	distant.visibility_range_begin = 132
+	distant.custom_aabb = near_geo.get_aabb()
+	distant.visibility_range_begin = 135
 	var trim := detail.install(block,surfaces)
 	trim.visibility_range_end = 170
 	return block
@@ -450,7 +462,7 @@ func add_skyline() -> void:
 			for x in 2:
 				for z in 2:
 					var id:=Vector2i(cx*2+x,cz*2+z)
-					if id.x==-6 or id in [Vector2i(2,2),Vector2i(3,2),Vector2i(-2,3)]: continue
+					if id.x==-6 or id in [Vector2i(-1,-1),Vector2i(2,2),Vector2i(3,2),Vector2i(-2,3)]: continue
 					if id.x in [-5,-4] and id.y in [3,4]: continue
 					if biome(id) != "urban":
 						var named := false
@@ -712,13 +724,18 @@ func build_railway() -> void:
 		var b: Vector3=points[i+1]
 		var direction := (b-a).normalized()
 		var side := direction.cross(Vector3.UP)
-		track.beam(a-Vector3.UP*.35,b-Vector3.UP*.35,2.8,Color("62666c"))
+		var deck_a := a-Vector3.UP*.24
+		var deck_b := b-Vector3.UP*.24
+		track.quad(deck_a+side*1.5,deck_b+side*1.5,deck_b-side*1.5,deck_a-side*1.5,Color("777675"))
+		for edge in [-1,1]:
+			var lip: Vector3 = side*1.5*edge
+			track.quad(deck_a+lip,deck_b+lip,deck_b+lip-Vector3.UP*.34,deck_a+lip-Vector3.UP*.34,Color("777675"))
 		for offset in [-.72,.72]:
 			track.beam(a+side*offset,b+side*offset,.11,Color("b4bdc2"))
 		for j in range(1,int(a.distance_to(b)/24.0)):
 			var p := a+direction*j*24.0
 			track.box(p-Vector3.UP*3.6,Vector3(.8,6.8,.8),Color("8a8b86"))
-	for distance in range(0,int(rail_path.get_baked_length()),3):
+	for distance in range(0,int(rail_path.get_baked_length()),2):
 		var p := rail_path.sample_baked(float(distance))
 		var tangent := (rail_path.sample_baked(float(distance)+1.0)-p).normalized()
 		var side := tangent.cross(Vector3.UP)
@@ -727,7 +744,8 @@ func build_railway() -> void:
 		var p := rail_path.sample_baked(float(distance))
 		track.box(p-Vector3.UP*3.6,Vector3(.8,6.8,.8),Color("8a8b86"))
 	for fraction in [.12,.38,.61,.85]:
-		var distance := rail_path.get_baked_length()*float(fraction)
+		var central: bool = rail_stations.size()==2
+		var distance := rail_path.get_closest_offset(Vector3(0,7,-18)) if central else rail_path.get_baked_length()*float(fraction)
 		rail_stations.append(distance)
 		var p := rail_path.sample_baked(distance)
 		var tangent := (rail_path.sample_baked(distance+2.0)-p).normalized()
@@ -743,8 +761,21 @@ func build_railway() -> void:
 		for z in [-10,0,10]:
 			platform.box(Vector3(4.3,1.5,z),Vector3(.22,3,.22),Color("63747a"))
 			platform.box(Vector3(3.7,.45,z),Vector3(.8,.16,2),Color("9d7654"))
+		# A continuous ramp under the stair treads works for both capsule sizes.
+		for step in 40:
+			var height := 7.0-(step+.5)*.175
+			platform.box(Vector3(4.85+step*.32,-7+height*.5,-6),Vector3(.32,height,2.3),Color("b4aaa1"))
+		var ramp := CollisionShape3D.new()
+		var slope := BoxShape3D.new()
+		slope.size=Vector3(Vector2(12.8,7.0).length(),.20,2.3)
+		ramp.shape=slope
+		ramp.position=Vector3(11.1,-3.62,-6)
+		ramp.rotation.z=-atan2(7.0,12.8)
+		station.add_child(ramp)
+		for side in [-1,1]:
+			platform.beam(Vector3(4.7,1,-6+side*1.13),Vector3(17.4,-6,-6+side*1.13),.1,Color("4b706e"))
 		platform.install(station,surfaces)
-		sign_text(station,["СЕВЕРНАЯ","ВОСТОЧНАЯ","ЦЕНТРАЛЬНАЯ","ПОРТОВАЯ"][rail_stations.size()-1],Vector3(3,2.5,0),.025)
+		sign_text(station,["СЕВЕРНАЯ","ВОСТОЧНАЯ","СОБОРНАЯ","ПОРТОВАЯ"][rail_stations.size()-1],Vector3(3,2.5,0),.025)
 	track.install(self,surfaces)
 	rail_train=Node3D.new()
 	add_child(rail_train)
@@ -752,16 +783,52 @@ func build_railway() -> void:
 		var coach := Node3D.new()
 		rail_train.add_child(coach)
 		var art := Batch.new()
-		art.box(Vector3(0,.95,0),Vector3(2.5,1.9,8),Color("d4dedf"))
-		art.box(Vector3(0,1.65,0),Vector3(2.55,.28,8),Color("357b96"))
+		# Leave a genuine gap behind each sliding doorway.
+		var enamel := Color("c9dedd")
+		var stripe := Color("287678")
+		var glass := Color("294853")
+		art.box(Vector3(0,.16,0),Vector3(2.55,.32,8),stripe)
+		art.box(Vector3(0,2.18,0),Vector3(2.56,.22,8),enamel)
+		art.box(Vector3(0,2.38,.2),Vector3(1.55,.22,3.7),Color("677675"))
 		for side in [-1.0,1.0]:
-			for j in 5:
-				art.box(Vector3(side*1.26,1.25,-3+j*1.45),Vector3(.06,.65,1.05),Color("263e4d"))
-		art.box(Vector3(0,.22,0),Vector3(2.1,.35,7.7),Color("424a50"))
+			for z in [-2.5,2.5]:
+				art.box(Vector3(side*1.22,1.12,z),Vector3(.12,1.90,3),enamel)
+				art.box(Vector3(side*1.29,.64,z),Vector3(.04,.28,3),stripe)
+				for w in [-.67,.67]:
+					art.box(Vector3(side*1.30,1.51,z+w),Vector3(.05,.79,1.12),glass)
+				art.box(Vector3(side*.8,.48,z),Vector3(.42,.26,2),Color("a4785e"))
+			for direction in [-1,1]:
+				var door := Node3D.new()
+				coach.add_child(door)
+				door.set_meta("slide",direction)
+				door.set_meta("platform_side",side>0)
+				door.position=Vector3(side*1.31,0,direction*.5)
+				var leaf := Batch.new()
+				leaf.box(Vector3(0,1.16,0),Vector3(.08,1.90,.99),stripe)
+				leaf.box(Vector3(side*.05,1.50,0),Vector3(.035,.7,.71),glass)
+				leaf.install(door,surfaces)
+		for z in [-3.96,3.96]:
+			art.box(Vector3(0,1.1,z),Vector3(2.49,2.0,.12),enamel)
+			art.box(Vector3(0,1.52,z*1.023),Vector3(2.13,.72,.11),glass)
 		for z in [-2.6,2.6]: art.box(Vector3(0,-.08,z),Vector3(1.7,.32,1.3),Color("353d43"))
 		if i==0:
-			art.box(Vector3(0,1.35,-4.02),Vector3(2.1,.7,.08),Color("263e4d"))
-			for x in [-.85,.85]: art.box(Vector3(x,.65,-4.08),Vector3(.35,.22,.12),Color("fff2c7"))
+			var lower := Vector3(1.12,.34,-4.55)
+			var sill := Vector3(1.24,1.08,-4.40)
+			var upper := Vector3(1.19,1.95,-4.03)
+			var mirror := Vector3(-1,1,1)
+			art.quad(lower*mirror,lower,sill,sill*mirror,stripe)
+			art.quad(sill*mirror,sill,upper,upper*mirror,glass)
+			for hand in [1,-1]:
+				var flip := Vector3(hand,1,1)
+				art.quad(lower*flip,sill*flip,upper*flip,Vector3(hand*1.23,.34,-3.93),enamel)
+			art.box(Vector3(0,.58,-4.57),Vector3(1.16,.11,.07),Color("b2cdbe"))
+			for x in [-.85,.85]: art.ellipsoid(Vector3(x,.70,-4.54),Vector3(.20,.15,.10),Color("fff1bf"))
+			sign_text(coach,"К1  КОЛЬЦЕВАЯ",Vector3(0,2.0,-4.10),.006)
+		if i==1:
+			for x in [-.36,.36]:
+				art.beam(Vector3(x,2.51,-.9),Vector3(x,3.15,.20),.09,glass)
+				art.beam(Vector3(x,3.15,.20),Vector3(x,3.58,-.5),.08,glass)
+			art.box(Vector3(0,3.6,-.5),Vector3(1.52,.07,.12),glass)
 		art.install(coach,surfaces)
 		for z in [-2.6,2.6]:
 			for side in [-1,1]:
@@ -795,6 +862,10 @@ func build_railway() -> void:
 					mark.position=Vector3(side*.10,cos(angle)*.16,sin(angle)*.16)
 					mark.rotation.x=-angle
 					axle.add_child(mark)
+	rail_distance=rail_stations[2]
+	rail_station_index=3
+	rail_speed=0.0
+	rail_stop=12.0
 	update_train(0.0)
 
 func update_train(dt: float) -> void:
@@ -817,15 +888,22 @@ func update_train(dt: float) -> void:
 				target=0.0
 	rail_speed=move_toward(rail_speed,target,dt*(5.0 if rail_power==0.0 else 2.0))
 	rail_distance=fposmod(rail_distance+dt*rail_speed,length)
+	var at_platform := rail_stop>0.8 and not rail_manual
+	if rail_manual and absf(rail_speed)<.1:
+		for station_distance in rail_stations:
+			if absf(wrapf(rail_distance-station_distance,-length*.5,length*.5))<1.6: at_platform=true
+	rail_door_open=move_toward(rail_door_open,1.0 if at_platform else 0.0,dt*1.35)
 	for i in rail_train.get_child_count():
 		var coach := rail_train.get_child(i) as Node3D
 		var offset := fposmod(rail_distance-i*8.6,length)
 		var p := rail_path.sample_baked(offset)
 		var ahead := rail_path.sample_baked(fposmod(offset+1.0,length))
-		coach.position=p
+		coach.position=p+Vector3.UP*.50
 		for child in coach.get_children():
+			if child.has_meta("slide") and child.get_meta("platform_side"):
+				child.position.z=float(child.get_meta("slide"))*(.5+rail_door_open*.91)
 			if child.is_in_group("rail_wheel"): (child as Node3D).rotate_object_local(Vector3.RIGHT,rail_speed*dt/.36)
-		if p.distance_squared_to(ahead)>.01: coach.look_at(ahead,Vector3.UP)
+		if p.distance_squared_to(ahead)>.01: coach.look_at(ahead+Vector3.UP*.50,Vector3.UP)
 
 func build_coast() -> void:
 	var sand := Batch.new()

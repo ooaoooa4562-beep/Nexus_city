@@ -310,9 +310,27 @@ func _draw() -> void:
 		draw_circle(pad_center+stick*48*scale_ui,23*scale_ui,Color(.65,.92,.86,.78))
 		for control in touch_actions():
 			var pt: Vector2=control[0]
-			draw_circle(pt,32*scale_ui,Color(.04,.13,.15,.83))
-			draw_arc(pt,32*scale_ui,0,TAU,32,MINT,1)
-			draw_string(face,pt+Vector2(-32,5)*scale_ui,control[1],HORIZONTAL_ALIGNMENT_CENTER,64*scale_ui,roundi(12*scale_ui))
+			draw_action(pt,control[1] if control[2]!="pause" else "Пауза",control[2])
+
+const ACTION_ART = preload("res://assets/actions.svg")
+const GLYPHS := ["use","car","exit","pulse","fight","view","pause","map","jump","gas","brake","reverse","boost","up","down"]
+
+func draw_action(pt: Vector2, caption: String, action: String) -> void:
+	var icon := action
+	if action=="car" and (game.vehicle or game.train_driving or is_instance_valid(game.flying)): icon="exit"
+	if action=="brake" and not game.vehicle and not game.train_driving: icon="jump"
+	if action in ["flight_up","rail_up"]: icon="up"
+	if action in ["flight_down","rail_down"]: icon="down"
+	if action=="rail_reverse": icon="reverse"
+	var scale_factor := scale_ui
+	var primary := icon in ["use","gas","up"]
+	var tint := Color("ffc780") if primary else MINT
+	draw_circle(pt,32*scale_factor,Color(.035,.095,.105,.88))
+	draw_arc(pt,31*scale_factor,0,TAU,40,tint,(2.6 if primary else 1.2)*scale_factor,true)
+	var glyph_width := ACTION_ART.get_width()/float(GLYPHS.size())
+	var origin := pt-Vector2(14,19)*scale_factor
+	draw_texture_rect_region(ACTION_ART,Rect2(origin,Vector2.ONE*28*scale_factor),Rect2(glyph_width*GLYPHS.find(icon),0,glyph_width,ACTION_ART.get_height()))
+	draw_string(face,pt+Vector2(-33,20)*scale_factor,caption,HORIZONTAL_ALIGNMENT_CENTER,66*scale_factor,roundi(10*scale_factor),tint)
 
 func touch_actions() -> Array:
 	if is_instance_valid(game.flying):
